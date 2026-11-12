@@ -60,13 +60,13 @@ class CategoryAdmin(HiddenFieldsAdminMixin, SeoFieldsetAdminMixin, BaseAdmin):
 class ArticleAdmin(HiddenFieldsAdminMixin, SeoFieldsetAdminMixin, PublishAdminMixin, HistoryAdmin):
     admin_only_fields = ('slug',)
     list_display = (
-        'title', 'status', 'is_featured', 'category', 'author',
+        'title', 'status', 'is_featured', 'category', 'author_display',
         'reading_time_minutes', 'view_count', 'like_count', 'published_at', 'cover_preview',
     )
     list_filter = ('status', 'is_featured', 'category', 'author', 'no_index')
     list_editable = ('is_featured',)
     search_fields = ('title', 'subtitle', 'excerpt', 'content_md',
-                     'author__username', 'author__email')
+                     'author__username', 'author__email', 'author_name')
     prepopulated_fields = {'slug': ('title',)}
     autocomplete_fields = ('author', 'category')
     date_hierarchy = 'published_at'
@@ -83,7 +83,9 @@ class ArticleAdmin(HiddenFieldsAdminMixin, SeoFieldsetAdminMixin, PublishAdminMi
             'fields': ('content_md',),
         }),
         ('Auteur & classement', {
-            'fields': ('author', 'category'),
+            'fields': ('author', 'author_name', 'category'),
+            'description': 'Choisissez un compte existant, ou écrivez simplement le nom '
+                          'de l\'auteur s\'il n\'a pas de compte sur le site.',
         }),
         ('Média', {
             'fields': ('cover', 'cover_preview', 'cover_alt', 'cover_credit'),
@@ -107,6 +109,15 @@ class ArticleAdmin(HiddenFieldsAdminMixin, SeoFieldsetAdminMixin, PublishAdminMi
         if db_field.name == 'content_md':
             kwargs['widget'] = CKEditor5Widget(config_name='article')
         return super().formfield_for_dbfield(db_field, request, **kwargs)
+
+    @admin.display(description='Auteur', ordering='author_name')
+    def author_display(self, obj: Article) -> str:
+        """The name the site shows: the typed-in name, else the account."""
+        if obj.author_name:
+            return obj.author_name
+        if obj.author:
+            return obj.author.get_full_name() or obj.author.username
+        return '—'
 
     @admin.display(description='Aperçu cover')
     def cover_preview(self, obj: Article | None) -> str:

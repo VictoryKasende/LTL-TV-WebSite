@@ -44,7 +44,17 @@ class ArticleListSerializer(TaggitSerializer, serializers.ModelSerializer):
 
     tags = TagListSerializerField(required=False)
     category = CategorySerializer(read_only=True)
-    author = ArticleAuthorMiniSerializer(read_only=True)
+    author = serializers.SerializerMethodField()
+
+    def get_author(self, obj):
+        # A typed-in name (author without an account) wins over the linked
+        # user; same shape either way so the site renders both alike.
+        if obj.author_name:
+            return {'id': None, 'username': '', 'display_name': obj.author_name,
+                    'avatar': None, 'bio': ''}
+        if obj.author:
+            return ArticleAuthorMiniSerializer(obj.author, context=self.context).data
+        return None
 
     class Meta:
         model = Article
@@ -89,7 +99,7 @@ class ArticleWriteSerializer(TaggitSerializer, serializers.ModelSerializer):
             'title', 'subtitle', 'excerpt',
             'content_md',
             'cover', 'cover_alt', 'cover_credit',
-            'author', 'category', 'tags',
+            'author', 'author_name', 'category', 'tags',
             'meta_title', 'meta_description', 'og_image', 'canonical_url',
             'focus_keyword', 'no_index',
             'status', 'published_at', 'is_featured',

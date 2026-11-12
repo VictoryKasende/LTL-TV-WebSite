@@ -104,6 +104,12 @@ class Article(TimestampedModel, SluggedModel, PublishableModel, SeoMixin):
         null=True, blank=True, related_name='articles',
         verbose_name='Auteur',
     )
+    author_name = models.CharField(
+        'Nom de l\'auteur', max_length=150, blank=True,
+        help_text='Pour un auteur qui n\'a pas de compte sur le site (ex. « Apôtre Reagan Kita »). '
+                  'S\'il est rempli, c\'est ce nom qui s\'affiche sur l\'article, '
+                  'à la place du compte choisi ci-dessus.',
+    )
     category = models.ForeignKey(
         Category, on_delete=models.SET_NULL,
         null=True, blank=True, related_name='articles',

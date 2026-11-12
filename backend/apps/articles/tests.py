@@ -272,3 +272,40 @@ class ArticleSanitizeTests(TestCase):
         )
         self.assertIn('src="https://www.youtube.com/embed/dQw4w9WgXcQ"', html)
         self.assertIn('padding-bottom:56.2493%', html)
+
+
+class ArticleAuthorNameTests(TestCase):
+    """An author without an account can be named by hand."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.user = get_user_model().objects.create_user(
+            username='redac', password='StrongPass123', first_name='Rédaction', last_name='LTL',
+        )
+
+    def _article(self, **kwargs):
+        return Article.objects.create(
+            title='Auteur', content_md='<p>x</p>',
+            status=Article.Status.PUBLISHED, published_at=timezone.now(), **kwargs,
+        )
+
+    def _author(self, article):
+        return self.client.get(f'/api/v1/articles/{article.slug}/').json()['author']
+
+    def test_typed_name_without_account(self):
+        author = self._author(self._article(author_name='Apôtre Reagan Kita'))
+        self.assertEqual(author['display_name'], 'Apôtre Reagan Kita')
+        self.assertIsNone(author['id'])
+
+    def test_typed_name_wins_over_account(self):
+        author = self._author(self._article(author=self.user, author_name='Maman Tanya Kita'))
+        self.assertEqual(author['display_name'], 'Maman Tanya Kita')
+
+    def test_account_used_when_no_name(self):
+        author = self._author(self._article(author=self.user))
+        self.assertEqual(author['display_name'], 'Rédaction LTL')
+
+    def test_listing_shows_typed_name(self):
+        self._article(author_name='Apôtre Reagan Kita')
+        names = [a['author']['display_name'] for a in self.client.get('/api/v1/articles/').json()['results']]
+        self.assertIn('Apôtre Reagan Kita', names)

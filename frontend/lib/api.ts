@@ -240,7 +240,7 @@ export type ArticleCategory = {
 };
 
 export type ArticleAuthor = {
-  id: number;
+  id: number | null; // null: a typed-in name, no account behind it
   username: string;
   display_name: string;
   avatar: string | null;
