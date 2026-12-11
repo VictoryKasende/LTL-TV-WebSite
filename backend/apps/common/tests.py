@@ -51,3 +51,28 @@ class SpoofedForwardedForTests(TestCase):
             )
             statuses.append(r.status_code)
         self.assertEqual(statuses, [201] * 5 + [429])
+
+
+class InternalUrlChoicesTests(TestCase):
+    """The banner / announcement link picker suggests episodes as a deep
+    link that opens and plays the episode, not the show page."""
+
+    def test_episodes_of_any_show_are_suggested_as_playing_deep_links(self):
+        from apps.common.admin_widgets import internal_url_choices
+        from apps.emissions.models import Episode, Show
+
+        show = Show.objects.create(title='Émission lien', status=Show.Status.PUBLISHED)
+        episode = Episode.objects.create(
+            show=show, title='Épisode lien', youtube_url='https://youtu.be/dQw4w9WgXcQ',
+            status=Episode.Status.PUBLISHED,
+        )
+        Episode.objects.create(
+            show=show, title='Brouillon caché', youtube_url='https://youtu.be/dQw4w9WgXcQ',
+            status=Episode.Status.DRAFT,
+        )
+
+        urls = dict(internal_url_choices())
+        deep_link = f'/emissions/{show.slug}?episode={episode.slug}&play=1'
+        self.assertIn(deep_link, urls)
+        self.assertEqual(urls[deep_link], 'Épisode — Émission lien — Épisode lien')
+        self.assertFalse(any('Brouillon' in label for label in urls.values()))

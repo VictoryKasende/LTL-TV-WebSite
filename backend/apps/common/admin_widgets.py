@@ -2,8 +2,9 @@
 field (site-relative path or full external URL — see
 ``apps.banners.validators.validate_internal_or_external_url``).
 
-Suggests every static page plus every published Show / WeeklyProgram /
-Article / active Event as an HTML5 <datalist>, so an admin picks a
+Suggests every static page plus every published Show / Episode /
+WeeklyProgram / Article / active Event as an HTML5 <datalist>, built on
+each page load so newly added content shows up at once. An admin picks a
 suggestion or types any URL, internal or external. Used by
 ``apps.banners.Banner.link_url`` and ``apps.announcements.Announcement.cta_url``.
 """
@@ -25,9 +26,11 @@ STATIC_INTERNAL_URLS = [
 
 def internal_url_choices() -> list[tuple[str, str]]:
     """Every internal page a link can point to: static routes plus
-    published Shows / WeeklyPrograms / Articles and active Events."""
+    published Shows / Episodes / WeeklyPrograms / Articles and active Events."""
     from apps.articles.models import Article
-    from apps.emissions.models import Show
+    from django.db.models import F
+
+    from apps.emissions.models import Episode, Show
     from apps.events.models import Event
     from apps.programmes.models import WeeklyProgram
 
@@ -40,6 +43,19 @@ def internal_url_choices() -> list[tuple[str, str]]:
     choices += [
         (f'/emissions/{slug}', f'Émission — {title}')
         for slug, title in Show.objects.published().order_by('title').values_list('slug', 'title')
+    ]
+    # Episodes open straight on the episode and start playing — same deep
+    # link as the home page / schedule / push notifications. Scheduled ones
+    # are included: the page shows them as "Disponible le …" until then.
+    choices += [
+        (
+            f'/emissions/{show_slug}?episode={slug}&play=1',
+            f'Épisode — {show_title} — {title}',
+        )
+        for slug, title, show_slug, show_title in Episode.objects.published_or_scheduled()
+            .filter(show__in=Show.objects.published())
+            .order_by(F('published_at').desc(nulls_last=True), '-aired_at', '-created_at')
+            .values_list('slug', 'title', 'show__slug', 'show__title')
     ]
     choices += [
         (f'/programmes/{slug}', f'Programme — {title}')
