@@ -154,6 +154,18 @@ class WeeklyProgram(TimestampedModel, SluggedModel, PublishableModel, SeoMixin):
                   'ouvre alors l\'épisode sur la page de son émission. Renseigné '
                   'automatiquement si l\'URL YouTube correspond à un épisode.',
     )
+    article = models.ForeignKey(
+        'articles.Article', on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='programmes',
+        verbose_name='Article',
+        help_text='Article lié (optionnel). Dans la grille, un clic ouvre alors l\'article.',
+    )
+    auto_created = models.BooleanField(
+        'Créé automatiquement', default=False, editable=False,
+        help_text='Vrai si ce programme a été créé automatiquement à la publication de son '
+                  'épisode ou de son article : il le suit alors (date, titre, statut…) '
+                  'jusqu\'à ce qu\'on le modifie à la main dans l\'admin.',
+    )
 
     # --- Ordering within a day ------------------------------------
     order = models.PositiveIntegerField(

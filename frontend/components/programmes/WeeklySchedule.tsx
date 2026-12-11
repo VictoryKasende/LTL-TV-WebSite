@@ -163,10 +163,12 @@ export default function WeeklySchedule({
         {!showLoading && items.map((p) => {
           const duration = fmtDuration(p.start_time, p.end_time);
           // A programme airing an episode opens it on its show page, like the
-          // other episode links across the site.
+          // other episode links across the site; one for an article opens it.
           const href = p.episode_slug && p.episode_show_slug
             ? `/emissions/${p.episode_show_slug}?episode=${p.episode_slug}&play=1`
-            : `/programmes/${p.slug}`;
+            : p.article_slug
+              ? `/articles/${p.article_slug}`
+              : `/programmes/${p.slug}`;
           return (
             <Link
               key={p.id}

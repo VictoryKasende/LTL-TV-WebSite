@@ -175,3 +175,128 @@ class ProgramTypeApiTests(TestCase):
         r = self.client.get('/api/v1/programmes/types/')
         self.assertEqual(r.status_code, 200)
         self.assertGreaterEqual(len(r.json()['results']), 6)
+
+
+class ProgrammeFromEpisodeTests(TestCase):
+    """Adding an episode puts it in the programme grid automatically."""
+
+    def setUp(self):
+        self.show = Show.objects.create(title='Émission grille', status=Show.Status.PUBLISHED)
+        self.aired = timezone.make_aware(datetime(2026, 12, 20, 19, 30))
+
+    def _episode(self, **kwargs):
+        defaults = dict(
+            show=self.show, title='Nouvel épisode', speaker='Apôtre',
+            youtube_url='https://youtu.be/abcdefghijk', status=Episode.Status.PUBLISHED,
+            aired_at=self.aired, duration_seconds=3600,
+        )
+        defaults.update(kwargs)
+        return Episode.objects.create(**defaults)
+
+    def test_published_episode_creates_linked_programme(self):
+        ep = self._episode()
+        wp = WeeklyProgram.objects.get(episode=ep)
+        self.assertTrue(wp.auto_created)
+        self.assertEqual(wp.title, 'Nouvel épisode')
+        self.assertEqual(wp.responsable, 'Apôtre')
+        self.assertEqual((wp.date, wp.start_time, wp.end_time),
+                         (date(2026, 12, 20), time(19, 30), time(20, 30)))
+        self.assertEqual(wp.status, WeeklyProgram.Status.PUBLISHED)
+        self.assertEqual(wp.program_type.name, 'Émission')
+        self.assertEqual(wp.mode, WeeklyProgram.Mode.ONLINE)
+
+    def test_draft_episode_creates_nothing_until_published(self):
+        ep = self._episode(status=Episode.Status.DRAFT)
+        self.assertFalse(WeeklyProgram.objects.filter(episode=ep).exists())
+        ep.status = Episode.Status.PUBLISHED
+        ep.save()
+        self.assertEqual(WeeklyProgram.objects.filter(episode=ep).count(), 1)
+
+    def test_programme_follows_episode_changes(self):
+        ep = self._episode()
+        ep.title = 'Titre corrigé'
+        ep.aired_at = self.aired + timedelta(days=1)
+        ep.save()
+        ep.status = Episode.Status.DRAFT
+        ep.save()
+        wp = WeeklyProgram.objects.get(episode=ep)
+        self.assertEqual(wp.title, 'Titre corrigé')
+        self.assertEqual(wp.date, date(2026, 12, 21))
+        self.assertEqual(wp.status, WeeklyProgram.Status.DRAFT)
+        self.assertEqual(WeeklyProgram.objects.count(), 1)
+
+    def test_hand_edited_programme_no_longer_follows(self):
+        ep = self._episode()
+        WeeklyProgram.objects.filter(episode=ep).update(auto_created=False, title='Édité')
+        ep.title = 'Autre titre'
+        ep.save()
+        self.assertEqual(WeeklyProgram.objects.get(episode=ep).title, 'Édité')
+        self.assertEqual(WeeklyProgram.objects.count(), 1)
+
+    def test_existing_programme_for_same_video_is_linked_not_duplicated(self):
+        wp = WeeklyProgram.objects.create(
+            title='Prévu', date=date(2026, 12, 20), start_time=time(20, 0),
+            youtube_url='https://www.youtube.com/watch?v=abcdefghijk',
+            status=WeeklyProgram.Status.PUBLISHED,
+        )
+        ep = self._episode()
+        wp.refresh_from_db()
+        self.assertEqual(wp.episode, ep)
+        self.assertEqual(WeeklyProgram.objects.count(), 1)
+
+    def test_deleting_episode_removes_its_auto_programme(self):
+        ep = self._episode()
+        ep.delete()
+        self.assertFalse(WeeklyProgram.objects.exists())
+
+
+class ProgrammeFromArticleTests(TestCase):
+    """Publishing an article puts it in the programme grid automatically."""
+
+    def setUp(self):
+        from apps.articles.models import Article
+        self.Article = Article
+        self.client = APIClient()
+        self.at = timezone.make_aware(datetime(2026, 12, 10, 9, 15))
+
+    def _article(self, **kwargs):
+        defaults = dict(
+            title='Nouvel article', author_name='Maman Tanya', content_md='<p>Texte</p>',
+            status=self.Article.Status.PUBLISHED, published_at=self.at,
+        )
+        defaults.update(kwargs)
+        return self.Article.objects.create(**defaults)
+
+    def test_published_article_creates_linked_programme(self):
+        article = self._article()
+        wp = WeeklyProgram.objects.get(article=article)
+        self.assertTrue(wp.auto_created)
+        self.assertEqual((wp.title, wp.responsable), ('Nouvel article', 'Maman Tanya'))
+        self.assertEqual((wp.date, wp.start_time), (date(2026, 12, 10), time(9, 15)))
+        self.assertEqual(wp.program_type.name, 'Article')
+        self.assertEqual(wp.description, 'Texte')
+        r = self.client.get(f'/api/v1/programmes/{wp.slug}/')
+        self.assertEqual(r.json()['article_slug'], article.slug)
+
+    def test_draft_article_creates_nothing_until_published(self):
+        article = self._article(status=self.Article.Status.DRAFT)
+        self.assertFalse(WeeklyProgram.objects.exists())
+        article.status = self.Article.Status.PUBLISHED
+        article.save()
+        self.assertEqual(WeeklyProgram.objects.filter(article=article).count(), 1)
+
+    def test_scheduled_article_programme_appears_with_it(self):
+        later = timezone.now() + timedelta(days=3)
+        article = self._article(published_at=later)
+        wp = WeeklyProgram.objects.get(article=article)
+        self.assertEqual(wp.published_at, later)
+        self.assertFalse(WeeklyProgram.objects.published().filter(pk=wp.pk).exists())
+
+    def test_programme_follows_article_and_goes_with_it(self):
+        article = self._article()
+        article.title = 'Titre corrigé'
+        article.save()
+        self.assertEqual(WeeklyProgram.objects.get(article=article).title, 'Titre corrigé')
+        self.assertEqual(WeeklyProgram.objects.count(), 1)
+        article.delete()
+        self.assertFalse(WeeklyProgram.objects.exists())

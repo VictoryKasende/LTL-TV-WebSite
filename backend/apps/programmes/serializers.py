@@ -24,6 +24,7 @@ class WeeklyProgramListSerializer(serializers.ModelSerializer):
     embed_url = serializers.CharField(read_only=True)
     episode_slug = serializers.SerializerMethodField()
     episode_show_slug = serializers.SerializerMethodField()
+    article_slug = serializers.SerializerMethodField()
 
     def _linked_episode(self, obj):
         # Drafts / archived episodes 404 on the show page — fall back to the
@@ -41,6 +42,11 @@ class WeeklyProgramListSerializer(serializers.ModelSerializer):
         ep = self._linked_episode(obj)
         return ep.show.slug if ep else None
 
+    def get_article_slug(self, obj):
+        # Same fallback as episodes: only link an article that's online.
+        article = obj.article
+        return article.slug if article and article.is_public else None
+
     class Meta:
         model = WeeklyProgram
         fields = (
@@ -51,12 +57,13 @@ class WeeklyProgramListSerializer(serializers.ModelSerializer):
             'mode', 'location', 'meeting_url',
             'image', 'youtube_url', 'youtube_id', 'thumbnail_url', 'embed_url', 'order',
             'episode', 'episode_slug', 'episode_show_slug',
+            'article', 'article_slug',
             'status', 'published_at', 'is_featured',
             'is_upcoming', 'is_online_accessible',
         )
         read_only_fields = (
             'id', 'slug', 'youtube_id', 'thumbnail_url', 'embed_url',
-            'episode_slug', 'episode_show_slug',
+            'episode_slug', 'episode_show_slug', 'article_slug',
             'is_upcoming', 'is_online_accessible',
         )
 

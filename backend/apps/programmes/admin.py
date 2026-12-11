@@ -51,7 +51,7 @@ class WeeklyProgramAdmin(HiddenFieldsAdminMixin, SeoFieldsetAdminMixin, PublishA
     admin_only_fields = ('slug', 'youtube_id', 'latitude', 'longitude')
     # Les groupes non-Admin n'ont pas forcément la permission de voir les
     # épisodes : liste déroulante simple plutôt que l'autocomplete (403).
-    admin_only_autocomplete_fields = ('episode',)
+    admin_only_autocomplete_fields = ('episode', 'article')
     list_display = (
         'date', 'start_time', 'title', 'program_type', 'mode',
         'location', 'status', 'is_featured', 'image_preview',
@@ -60,7 +60,7 @@ class WeeklyProgramAdmin(HiddenFieldsAdminMixin, SeoFieldsetAdminMixin, PublishA
     list_editable = ('is_featured',)
     search_fields = ('title', 'description', 'responsable', 'location')
     prepopulated_fields = {'slug': ('title',)}
-    autocomplete_fields = ('program_type', 'episode')
+    autocomplete_fields = ('program_type', 'episode', 'article')
     date_hierarchy = 'date'
     readonly_fields = ('youtube_id', 'image_preview')
     ordering = ('-date', 'start_time', 'order')
@@ -75,7 +75,7 @@ class WeeklyProgramAdmin(HiddenFieldsAdminMixin, SeoFieldsetAdminMixin, PublishA
             'fields': ('mode', 'location', 'address', 'latitude', 'longitude',
                        'meeting_url'),
         }),
-        ('Média', {'fields': ('image', 'youtube_url', 'youtube_id', 'episode', 'image_preview')}),
+        ('Média', {'fields': ('image', 'youtube_url', 'youtube_id', 'episode', 'article', 'image_preview')}),
         ('Publication', {
             'fields': ('status', 'published_at', 'is_featured'),
         }),
@@ -84,6 +84,13 @@ class WeeklyProgramAdmin(HiddenFieldsAdminMixin, SeoFieldsetAdminMixin, PublishA
             'fields': ('meta_title', 'meta_description', 'og_image', 'canonical_url'),
         }),
     )
+
+    def save_model(self, request, obj, form, change):
+        # A programme created from its episode / article stops following it
+        # as soon as an editor changes it here (see apps.programmes.signals).
+        if change and form.has_changed():
+            obj.auto_created = False
+        super().save_model(request, obj, form, change)
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         # Episode.__str__ shows the show title — avoid one query per option.

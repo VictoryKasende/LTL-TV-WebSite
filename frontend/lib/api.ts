@@ -198,6 +198,8 @@ export type Programme = {
   episode: number | null;
   episode_slug: string | null;
   episode_show_slug: string | null;
+  article: number | null;
+  article_slug: string | null;
   status: string;
   published_at: string | null;
   is_featured: boolean;

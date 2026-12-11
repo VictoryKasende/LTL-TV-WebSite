@@ -114,13 +114,20 @@ def _push_on_program_published(sender, instance, created, **kwargs):
     body = f'{when} · {instance.start_time:%H:%M}'
     if instance.location:
         body += f' · {instance.location}'
-    # A programme airing an episode opens that episode, like the TV grid does.
+    # A programme airing an episode opens that episode, like the TV grid
+    # does; one for an article opens the article.
     episode = instance.episode
+    article = instance.article
+    if episode and episode.status == 'published':
+        url = episode_url(episode)
+    elif article and article.status == 'published':
+        url = f'/articles/{article.slug}'
+    else:
+        url = f'/programmes/{instance.slug}'
     _ensure_campaign_and_dispatch(
         title=instance.title,
         body=body,
-        url=episode_url(episode) if episode and episode.status == 'published'
-            else f'/programmes/{instance.slug}',
+        url=url,
         image=_cover_url(instance.image),
         trigger_type='programme',
         trigger_ref=_origin(instance),
