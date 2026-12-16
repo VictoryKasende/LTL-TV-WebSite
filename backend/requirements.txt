@@ -5,6 +5,7 @@ django-cors-headers==4.4.0
 psycopg2-binary==2.9.9
 redis==5.0.7
 celery==5.4.0
+kombu==5.4.2  # kombu 5.6+ exige redis-py >= 6.1
 cloudinary==1.40.0
 django-cloudinary-storage==0.3.0
 python-decouple==3.8
