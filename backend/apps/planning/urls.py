@@ -1,0 +1,35 @@
+from django.urls import path
+
+from . import views
+
+urlpatterns = [
+    path("auth/login", views.login),
+    path("auth/me", views.me),
+    path("sync", views.sync_versions),
+    path("auth/logout", views.logout),
+    path("auth/change-password", views.change_password),
+    path("programs", views.programs),
+    path("speakers", views.speakers),
+    path("speakers/<uuid:pk>", views.speaker_detail),
+    path("broadcasts", views.broadcasts),
+    path("broadcasts/bulk-delete", views.broadcasts_bulk_delete),
+    path("broadcasts/<uuid:pk>", views.broadcast_detail),
+    path("broadcasts/<uuid:pk>/move", views.broadcast_move),
+    path("events", views.events),
+    path("events/<uuid:pk>", views.event_detail),
+    path("themes", views.themes),
+    path("themes/<uuid:pk>", views.theme_detail),
+    path("tasks", views.tasks),
+    path("tasks/<uuid:pk>", views.task_detail),
+    path("team", views.team),
+    path("notifications", views.notifications),
+    path("notifications/read", views.notifications_read),
+    path("auth/calendar", views.calendar_links),
+    path("auth/calendar/reset", views.calendar_links_reset),
+    path("activity", views.activity),
+    path("trash", views.trash_list),
+    path("trash/<str:kind>/<uuid:pk>/restore", views.trash_restore),
+    path("cron/reminders", views.cron_reminders),
+    path("reminders/draft", views.reminder_draft),
+    path("reminders/send", views.reminder_send),
+]

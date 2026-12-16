@@ -12,6 +12,7 @@ from apps.accounts.views import (
     ThrottledTokenVerifyView,
 )
 from apps.dashboard.views import admin_guide_view
+from apps.planning import views as planning_views
 
 api_v1_patterns = [
     path('auth/token/',         ThrottledTokenObtainPairView.as_view(), name='token_obtain_pair'),
@@ -43,6 +44,16 @@ urlpatterns = [
     path('api/schema/',        SpectacularAPIView.as_view(),                          name='schema'),
     path('api/docs/',          SpectacularSwaggerView.as_view(url_name='schema'),     name='swagger-ui'),
     path('api/redoc/',         SpectacularRedocView.as_view(url_name='schema'),       name='redoc'),
+
+    # LTL Plan, the team's planning app (apps.planning). Paths are fixed by
+    # the installed apps: in production they're served on their own host
+    # (plan-api.ltltv.com, see nginx.conf), not on ltltv.com.
+    path('', planning_views.health),
+    path('v1/', include('apps.planning.urls')),
+    # Calendars (.ics): secret addresses, no sign-in, for Google Agenda,
+    # Apple Calendrier, Outlook…
+    path('calendar/<uuid:token>.ics', planning_views.calendar_feed),
+    path('calendar/<uuid:token>/events/<uuid:pk>.ics', planning_views.calendar_event),
 ]
 
 if settings.DEBUG:

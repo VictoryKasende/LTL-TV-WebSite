@@ -47,6 +47,9 @@ DJANGO_APPS = [
 
 THIRD_PARTY_APPS = [
     'rest_framework',
+    # Only for LTL Plan: its migration 0013 moved the old app logins out of
+    # authtoken's table. Nothing else uses it.
+    'rest_framework.authtoken',
     'rest_framework_simplejwt',
     'corsheaders',
     'cloudinary',
@@ -72,6 +75,9 @@ LOCAL_APPS = [
     'apps.dashboard',
     'apps.announcements',
     'apps.events',
+    # LTL Plan, the team's planning app: its own API under /v1 and
+    # calendars under /calendar (see apps/planning/api.py).
+    'apps.planning',
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -226,6 +232,8 @@ REST_FRAMEWORK = {
         'episode_like': '30/min',
         'episode_comment': '5/hour',
         'article_like': '30/min',
+        # LTL Plan sign-in (apps.planning.views.LoginThrottle).
+        'login': '10/min',
     },
     'EXCEPTION_HANDLER': 'apps.common.exceptions.custom_exception_handler',
     # Exactly one reverse proxy (nginx) sits in front of Django. Without this,
@@ -418,6 +426,15 @@ VAPID_PUBLIC_KEY = config('VAPID_PUBLIC_KEY', default='')
 VAPID_EMAIL = config('VAPID_EMAIL', default='contact@ltltv.com')
 
 # ---------------------------------------------------------------------------
+# LTL Plan (apps.planning)
+# ---------------------------------------------------------------------------
+# Public address of the planning API — the images in its e-mails point there.
+# E-mails go through Brevo: BREVO_API_KEY, EMAIL_FROM, EMAIL_ENABLED and
+# REMINDERS_SECRET are read straight from the environment (backend/.env) by
+# apps/planning/emails.py and views.py.
+PUBLIC_URL = config('PUBLIC_URL', default='https://plan-api.ltltv.com').rstrip('/')
+
+# ---------------------------------------------------------------------------
 # Unfold admin theme
 # ---------------------------------------------------------------------------
 from django.templatetags.static import static  # noqa: E402
@@ -601,6 +618,51 @@ UNFOLD = {
                     {'title': _('Équipe'), 'icon': 'groups',
                      'link': reverse_lazy('admin:about_teammember_changelist'),
                      'permission': lambda r: r.user.has_perm('about.view_teammember')},
+                ],
+            },
+            {
+                'title': _('LTL Plan — planning'),
+                'separator': True,
+                'items': [
+                    {'title': _('Émissions du planning'), 'icon': 'live_tv',
+                     'link': reverse_lazy('admin:planning_program_changelist'),
+                     'permission': lambda r: r.user.has_perm('planning.view_program')},
+                    {'title': _('Diffusions'), 'icon': 'calendar_month',
+                     'link': reverse_lazy('admin:planning_broadcast_changelist'),
+                     'permission': lambda r: r.user.has_perm('planning.view_broadcast')},
+                    {'title': _('Événements du planning'), 'icon': 'event',
+                     'link': reverse_lazy('admin:planning_event_changelist'),
+                     'permission': lambda r: r.user.has_perm('planning.view_event')},
+                    {'title': _('Thèmes du mois'), 'icon': 'label',
+                     'link': reverse_lazy('admin:planning_monthlytheme_changelist'),
+                     'permission': lambda r: r.user.has_perm('planning.view_monthlytheme')},
+                    {'title': _('Orateurs'), 'icon': 'record_voice_over',
+                     'link': reverse_lazy('admin:planning_speaker_changelist'),
+                     'permission': lambda r: r.user.has_perm('planning.view_speaker')},
+                    {'title': _('Modèles de tâches'), 'icon': 'checklist',
+                     'link': reverse_lazy('admin:planning_tasktemplate_changelist'),
+                     'permission': lambda r: r.user.has_perm('planning.view_tasktemplate')},
+                    {'title': _('Membres et droits'), 'icon': 'manage_accounts',
+                     'link': reverse_lazy('admin:planning_teammember_changelist'),
+                     'permission': lambda r: r.user.has_perm('planning.view_teammember')},
+                    {'title': _('Départements'), 'icon': 'workspaces',
+                     'link': reverse_lazy('admin:planning_department_changelist'),
+                     'permission': lambda r: r.user.has_perm('planning.view_department')},
+                    {'title': _('Connexions à l\'app'), 'icon': 'devices',
+                     'link': reverse_lazy('admin:planning_devicetoken_changelist'),
+                     'permission': lambda r: r.user.has_perm('planning.view_devicetoken')},
+                    {'title': _('Réglages des rappels'), 'icon': 'alarm',
+                     'link': reverse_lazy('admin:planning_remindersettings_changelist'),
+                     'permission': lambda r: r.user.has_perm('planning.view_remindersettings')},
+                    {'title': _('Modèles d\'e-mail'), 'icon': 'mail',
+                     'link': reverse_lazy('admin:planning_emailtemplate_changelist'),
+                     'permission': lambda r: r.user.has_perm('planning.view_emailtemplate')},
+                    {'title': _('Rappels envoyés'), 'icon': 'outgoing_mail',
+                     'link': reverse_lazy('admin:planning_sentreminder_changelist'),
+                     'permission': lambda r: r.user.has_perm('planning.view_sentreminder')},
+                    {'title': _('Historique du planning'), 'icon': 'history',
+                     'link': reverse_lazy('admin:planning_activity_changelist'),
+                     'permission': lambda r: r.user.has_perm('planning.view_activity')},
                 ],
             },
         ],
