@@ -9,7 +9,7 @@ LTL Plan est l'app de planning de l'équipe LTL TV (iPhone, Android, Mac, Window
 | API (à donner à Franck) | `https://plan-api.ltltv.com/v1` |
 | Agendas `.ics` | `https://plan-api.ltltv.com/calendar/…` |
 | Administration | `https://ltltv.com/admin/`, section « LTL Plan — planning » |
-| Site web de l'app | `https://plan.ltltv.com` (fichiers dans `plan-web/`) |
+| Site web de l'app | `https://plan.ltltv.com`, page de téléchargement `/telecharger/` (contenu publié sur le VPS, voir `plan-web/README.md`) |
 
 ## Ce qui diffère du serveur de référence
 
@@ -29,7 +29,7 @@ LTL Plan est l'app de planning de l'équipe LTL TV (iPhone, Android, Mac, Window
 | `BREVO_API_KEY` | la clé Brevo transmise par Franck, jamais dans Git |
 | `EMAIL_FROM` | `info@ltltv.com` (doit être un expéditeur validé dans le compte Brevo) |
 | `EMAIL_ENABLED` | `true` |
-| `REMINDERS_SECRET` | vide pour l'instant (rappels automatiques non utilisés) |
+| `REMINDERS_SECRET` | vide : les rappels passent par une tâche cron du VPS (`5 * * * *`, commande `send_reminders`, journal `/var/log/ltl-plan-reminders.log`), pas par l'appel HTTP |
 
 ## Mise en ligne, dans l'ordre
 
@@ -48,7 +48,7 @@ LTL Plan est l'app de planning de l'équipe LTL TV (iPhone, Android, Mac, Window
 7. **E-mails** : `docker compose exec backend python manage.py send_test_email votre@adresse.com`.
 8. **Comptes** : créer les comptes de l'équipe dans « Membres et droits » et régler leurs droits ; créer un compte de test administrateur pour Franck.
 9. **Envoyer à Franck** l'adresse de l'API, celle de l'admin, celle du site web et le compte de test (en privé).
-10. **Site web** : remplacer le contenu de `plan-web/` par les fichiers que Franck renvoie, puis pousser.
+10. **Site web** : à chaque version, publier le zip de Franck avec `plan-web/publier.sh` (voir `plan-web/README.md`). Le contenu du site n'est pas dans Git.
 
 ## Tests
 

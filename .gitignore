@@ -18,3 +18,8 @@ docker-compose.override.yaml
 # Python / Node handled per-app .gitignore
 
 
+
+# LTL Plan : le site (≈ 90 Mo, change à chaque version) vit seulement sur le VPS.
+plan-web/*
+!plan-web/README.md
+!plan-web/publier.sh
