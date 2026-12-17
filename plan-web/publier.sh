@@ -25,11 +25,10 @@ fi
 VERSION=$(unzip -p "$ZIP" version.json | sed -n 's/.*"version" *: *"\([^"]*\)".*/\1/p')
 echo "Version du zip : $VERSION"
 
-# 2. Envoi dans un dossier d'attente sur le VPS (le site reste en ligne).
-TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
-unzip -q "$ZIP" -d "$TMP/site"
-"${SSH[@]}" "rm -rf $STAGE && mkdir -p $STAGE"
-tar -C "$TMP/site" -cf - . | "${SSH[@]}" "tar -xf - --no-same-owner -C $STAGE"
+# 2. Envoi du zip, décompressé dans un dossier d'attente (le site reste en ligne).
+"${SSH[@]}" "rm -rf $STAGE $STAGE.zip && mkdir -p $STAGE"
+"${SSH[@]}" "cat > $STAGE.zip" < "$ZIP"
+"${SSH[@]}" "python3 -m zipfile -e $STAGE.zip $STAGE/ && rm $STAGE.zip"
 
 # 3. Remplacement de tout l'ancien contenu (sauf ce README et ce script).
 "${SSH[@]}" "set -e
