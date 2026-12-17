@@ -374,11 +374,11 @@ class EventPeopleTasksTests(_SignedIn):
         import os
         from unittest import mock
 
-        with mock.patch("apps.planning.emails.threading.Thread") as thread:
+        with mock.patch("apps.planning.tasks.send_event_emails.apply_async") as thread:
             self._event(str(uuid.uuid4()))
             thread.assert_not_called()  # pas de clé : rien, sans erreur
         env = {"BREVO_API_KEY": "k", "EMAIL_FROM": "fkazadi44@gmail.com"}
-        with mock.patch.dict(os.environ, env), mock.patch("apps.planning.emails.threading.Thread") as thread:
+        with mock.patch.dict(os.environ, env), mock.patch("apps.planning.tasks.send_event_emails.apply_async") as thread:
             eid = str(uuid.uuid4())
             self._event(eid, host_id=self.user.pk, objectives="Bilan de l'année\n- Plan 2027\n")  # pas encore confirmée
             payloads = thread.call_args.kwargs["args"][0]
@@ -417,7 +417,7 @@ class EventPeopleTasksTests(_SignedIn):
             self.assertEqual(sorted(p["to"][0]["email"] for p in payloads),
                              ["bob@ltltv.com", "cleo@ltltv.com", "kalala@example.com", "x@partner.org"])
         with mock.patch.dict(os.environ, {**env, "EMAIL_ENABLED": "false"}), \
-                mock.patch("apps.planning.emails.threading.Thread") as thread:
+                mock.patch("apps.planning.tasks.send_event_emails.apply_async") as thread:
             self._event(str(uuid.uuid4()), status="confirmed")
             thread.assert_not_called()
 
@@ -597,7 +597,7 @@ class TrashHistoryTests(_SignedIn):
         Speaker.objects.create(name="Past. Kalala", email="kalala@example.com")
         speaker_id = str(Speaker.objects.get(name="Past. Kalala").pk)
         env = {"BREVO_API_KEY": "k", "EMAIL_FROM": "fkazadi44@gmail.com"}
-        with mock.patch.dict(os.environ, env), mock.patch("apps.planning.emails.threading.Thread") as thread:
+        with mock.patch.dict(os.environ, env), mock.patch("apps.planning.tasks.send_event_emails.apply_async") as thread:
             self.client.put(f"/v1/events/{uuid.uuid4()}", {
                 "title": "Été", "kind": "vacation", "start_date": "2026-12-14", "end_date": "2027-01-08",
                 "speaker_ids": [speaker_id]}, format="json")

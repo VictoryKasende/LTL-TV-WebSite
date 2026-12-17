@@ -429,7 +429,8 @@ VAPID_EMAIL = config('VAPID_EMAIL', default='contact@ltltv.com')
 # LTL Plan (apps.planning)
 # ---------------------------------------------------------------------------
 # Public address of the planning API — the images in its e-mails point there.
-# E-mails go through Brevo: BREVO_API_KEY, EMAIL_FROM, EMAIL_ENABLED and
+# E-mails go out through the site SMTP account above (Hostinger); event e-mails
+# are queued in Celery (apps/planning/tasks.py). EMAIL_FROM, EMAIL_ENABLED and
 # REMINDERS_SECRET are read straight from the environment (backend/.env) by
 # apps/planning/emails.py and views.py.
 PUBLIC_URL = config('PUBLIC_URL', default='https://plan-api.ltltv.com').rstrip('/')

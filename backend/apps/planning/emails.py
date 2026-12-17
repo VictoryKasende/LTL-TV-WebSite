@@ -1,27 +1,35 @@
-"""E-mails (Brevo). Désactivés tant que la clé n'est pas configurée : rien ne plante sans elle.
+"""E-mails, envoyés par le serveur d'envoi du site ltltv.com (SMTP Hostinger, réglé dans
+config/settings.py). Désactivés tant que l'expéditeur n'est pas configuré : rien ne plante sans lui.
 
-Pour les activer, dans Render → Environment :
-  BREVO_API_KEY = la clé API de Brevo
-  EMAIL_FROM    = l'adresse d'expéditeur validée dans Brevo (ex. fkazadi44@gmail.com)
-  EMAIL_ENABLED = true   (mettre false pour couper les e-mails sans retirer la clé)
+Variables d'environnement du serveur :
+  EMAIL_FROM    = l'adresse d'expéditeur, celle du compte SMTP (info@ltltv.com)
+  EMAIL_ENABLED = true   (mettre false pour couper les e-mails sans rien retirer)
 
 Un e-mail par personne, avec son prénom : quand un événement est ajouté, puis quand il est confirmé.
+Ces e-mails passent par la file Celery (tasks.py), qui retente un envoi échoué. Les rappels
+partent directement, depuis la tâche horaire du serveur (reminders.py).
 """
 
 import base64
 import logging
+import mimetypes
 import os
-import threading
+from email.utils import formataddr
 from html import escape
 
-import requests
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.mail import EmailMultiAlternatives
+from django.utils.html import strip_tags
 
 from .ics import calendar
 
 log = logging.getLogger(__name__)
 User = get_user_model()
+
+# L'image Docker n'a pas de table des types : sans ça, l'invitation partirait en pièce jointe
+# inconnue au lieu d'une invitation d'agenda.
+mimetypes.add_type("text/calendar", ".ics")
 
 JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
 MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre",
@@ -39,7 +47,8 @@ KINDS = {
 def is_enabled():
     if os.environ.get("EMAIL_ENABLED", "true").strip().lower() in ("0", "false", "no", "off"):
         return False
-    return bool(os.environ.get("BREVO_API_KEY", "").strip() and os.environ.get("EMAIL_FROM", "").strip())
+    smtp_ready = not settings.EMAIL_BACKEND.endswith("smtp.EmailBackend") or bool(settings.EMAIL_HOST_PASSWORD)
+    return bool(os.environ.get("EMAIL_FROM", "").strip()) and smtp_ready
 
 
 def _day(d):
@@ -208,26 +217,35 @@ def _text(event, person, sentence):
     return "\n".join(lines)
 
 
+def _address(person):
+    return formataddr((person.get("name") or "", person["email"]))
+
+
+def message(payload):
+    """L'e-mail Django d'un « payload » : {sender, to, subject, htmlContent, textContent, attachment}."""
+    html = payload.get("htmlContent") or ""
+    msg = EmailMultiAlternatives(
+        subject=payload["subject"],
+        body=payload.get("textContent") or strip_tags(html),
+        from_email=_address(payload["sender"]),
+        to=[_address(p) for p in payload["to"]],
+    )
+    if html:
+        msg.attach_alternative(html, "text/html")
+    for a in payload.get("attachment", []):
+        kind = mimetypes.guess_type(a["name"])[0] or "application/octet-stream"
+        msg.attach(a["name"], base64.b64decode(a["content"]), kind)
+    return msg
+
+
 def _send(payload):
+    """Envoie un e-mail. Renvoie False en cas d'échec, sans jamais lever d'erreur."""
     try:
-        r = requests.post(
-            "https://api.brevo.com/v3/smtp/email",
-            headers={"api-key": os.environ["BREVO_API_KEY"].strip(), "accept": "application/json"},
-            json=payload,
-            timeout=20,
-        )
-        if r.status_code >= 300:
-            log.warning("Brevo a refusé l'e-mail (%s) : %s", r.status_code, r.text[:300])
-            return False
+        message(payload).send()
         return True
     except Exception as e:  # jamais d'erreur visible pour l'utilisateur
         log.warning("Envoi d'e-mail impossible : %s", e)
         return False
-
-
-def _send_all(payloads):
-    for p in payloads:
-        _send(p)
 
 
 def build_payloads(event, reason, exclude_email=None):
@@ -260,7 +278,13 @@ def send_event_email(event, reason, exclude_email=None):
         log.warning("Préparation de l'e-mail impossible : %s", e)
         return 0
     if payloads:
-        threading.Thread(target=_send_all, args=(payloads,), daemon=True).start()
+        from .tasks import send_event_emails
+
+        try:
+            send_event_emails.apply_async(args=(payloads,))
+        except Exception as e:  # file Celery injoignable : l'enregistrement de l'événement passe quand même
+            log.warning("Mise en file des e-mails impossible : %s", e)
+            return 0
     return len(payloads)
 
 
@@ -268,10 +292,9 @@ def send_test(to_email):
     """Petit e-mail de test (commande : python manage.py send_test_email adresse)."""
     if not is_enabled():
         return False
-    _send({
+    return _send({
         "sender": {"name": "LTL Plan", "email": os.environ["EMAIL_FROM"].strip()},
         "to": [{"email": to_email}],
         "subject": "LTL Plan : les e-mails fonctionnent",
         "htmlContent": "<p>Bonjour,</p><p>Ceci est un e-mail de test envoyé par LTL Plan.</p><p>L'équipe LTL TV</p>",
     })
-    return True

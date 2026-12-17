@@ -18,6 +18,7 @@ LTL Plan est l'app de planning de l'équipe LTL TV (iPhone, Android, Mac, Window
 - **« Membres et droits »** est une page à part (modèle proxy `TeamMember`), réservée aux administrateurs du site. Elle règle les droits dans l'app et les départements, jamais l'accès à l'admin ni les groupes du site. La page « Utilisateurs » du site reste inchangée.
 - **Django 5.0 et Unfold 0.42**, ceux du site : le serveur de référence vise Django 5.2 et Unfold 0.110. Seule différence visible : dans « Membres et droits », les champs « Sur mesure » sont toujours affichés.
 - **Fuseau horaire** : le site est en `Africa/Lubumbashi`, le planning compte en `Africa/Windhoek`. Les deux sont à UTC+2 toute l'année : les dates sont les mêmes.
+- **E-mails par le SMTP Hostinger du site, pas par Brevo.** Seule la fonction d'envoi de `apps/planning/emails.py` change : le contenu des e-mails est le même. Les e-mails d'événement passent par la file Celery (`apps/planning/tasks.py`), qui retente un e-mail échoué jusqu'à 5 fois en 4 h environ ; les rappels partent de la tâche horaire. Dans 4 tests de `tests.py`, le `mock` vise la file Celery au lieu du thread, sans changer ce qu'ils vérifient. Si Franck modifie `emails.py`, reporter son changement à la main.
 
 ## Variables d'environnement (`backend/.env` sur le serveur)
 
@@ -26,8 +27,7 @@ LTL Plan est l'app de planning de l'équipe LTL TV (iPhone, Android, Mac, Window
 | `ALLOWED_HOSTS` | ajouter `plan-api.ltltv.com` |
 | `CORS_ALLOWED_ORIGINS` | ajouter `https://plan.ltltv.com` |
 | `PUBLIC_URL` | `https://plan-api.ltltv.com` |
-| `BREVO_API_KEY` | la clé Brevo transmise par Franck, jamais dans Git |
-| `EMAIL_FROM` | `info@ltltv.com` (doit être un expéditeur validé dans le compte Brevo) |
+| `EMAIL_FROM` | `info@ltltv.com`, le compte SMTP Hostinger du site (`EMAIL_HOST_USER`, mot de passe dans `EMAIL_HOST_PASSWORD`) |
 | `EMAIL_ENABLED` | `true` |
 | `REMINDERS_SECRET` | vide : les rappels passent par une tâche cron du VPS (`5 * * * *`, commande `send_reminders`, journal `/var/log/ltl-plan-reminders.log`), pas par l'appel HTTP |
 

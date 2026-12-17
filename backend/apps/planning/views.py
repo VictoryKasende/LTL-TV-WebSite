@@ -885,7 +885,7 @@ def reminder_send(request):
     except DjangoValidationError:
         raise ApiError("Identifiant invalide.", code="invalid")
     if not emails.is_enabled():
-        raise ApiError("Les e-mails ne sont pas encore activés sur le serveur (clé Brevo).", code="emails_disabled")
+        raise ApiError("Les e-mails ne sont pas encore activés sur le serveur (expéditeur ou mot de passe SMTP manquant).", code="emails_disabled")
     subject = str(request.data.get("subject", "")).strip()
     body = str(request.data.get("body", "")).strip()
     chosen = request.data.get("recipients") or []
@@ -895,7 +895,7 @@ def reminder_send(request):
         raise ApiError("Choisissez au moins une personne.", code="invalid")
     sent, total = reminders.send_manual(request.user, kind, obj, subject[:200], body[:5000], chosen)
     if total and not sent:
-        raise ApiError("Le rappel n'est pas parti (Brevo l'a refusé). Réessayez dans un instant.",
+        raise ApiError("Le rappel n'est pas parti (le serveur d'envoi l'a refusé). Réessayez dans un instant.",
                        code="send_failed", status_code=status.HTTP_502_BAD_GATEWAY)
     return Response({"sent": sent, "total": total})
 
