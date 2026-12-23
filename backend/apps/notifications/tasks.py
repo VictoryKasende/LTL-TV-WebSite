@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 import logging
 
 from celery import shared_task
@@ -17,6 +18,13 @@ from django.utils import timezone
 from pywebpush import WebPushException, webpush
 
 logger = logging.getLogger(__name__)
+
+# Statuses a campaign can be sent from (admin "Envoyer maintenant", API, sweep).
+SENDABLE = ('draft', 'scheduled', 'failed')
+# A due campaign older than this is not sent automatically any more.
+MISSED_AFTER = timedelta(hours=24)
+# Leaves the immediate dispatch time to run before the sweep steps in.
+IMMEDIATE_GRACE = timedelta(minutes=2)
 
 
 @shared_task(
@@ -93,15 +101,20 @@ def send_campaign(campaign_id: int) -> str:
     except PushCampaign.DoesNotExist:
         return 'missing'
 
-    # A campaign can be queued more than once (content rescheduled, broker
-    # redelivery of a long ETA task): never send it twice, nor early.
+    # A campaign can be queued more than once (admin click, the minute sweep
+    # below, broker redelivery): never send it twice, nor early.
     if campaign.status in {PushCampaign.Status.SENDING, PushCampaign.Status.SENT}:
         return 'already-sent'
     if campaign.scheduled_at and campaign.scheduled_at > timezone.now():
-        return 'not-yet'
+        return 'not-yet'  # dispatch_due_campaigns sends it when its time comes
 
+    # Claim it atomically: of two workers racing here, only one sends.
+    claimed = PushCampaign.objects.filter(pk=campaign.pk, status__in=SENDABLE).update(
+        status=PushCampaign.Status.SENDING,
+    )
+    if not claimed:
+        return 'already-sent'
     campaign.status = PushCampaign.Status.SENDING
-    campaign.save(update_fields=['status'])
 
     payload = campaign.to_payload()
     subs = campaign.get_target_subscriptions()
@@ -115,3 +128,34 @@ def send_campaign(campaign_id: int) -> str:
     campaign.sent_at = timezone.now()
     campaign.save(update_fields=['status', 'sent_at', 'target_count'])
     return f'dispatched:{len(target_ids)}'
+
+
+@shared_task
+def dispatch_due_campaigns() -> str:
+    """Every minute (Celery beat): send what should have gone out and hasn't.
+
+    - a scheduled campaign whose time has come (content published for later,
+      or a campaign composed and scheduled in the admin);
+    - an automatic campaign (new article, episode, programme) whose
+      immediate dispatch never ran — e.g. the queue was down at publish time.
+
+    Older than ``MISSED_AFTER``, a campaign is left alone: a push for content
+    published long ago would surprise subscribers. It can still be sent by
+    hand from the admin ("Envoyer maintenant").
+    """
+    from django.db.models import Q
+
+    from .models import PushCampaign
+
+    now = timezone.now()
+    oldest = now - MISSED_AFTER
+    due = PushCampaign.objects.filter(
+        Q(status=PushCampaign.Status.SCHEDULED, scheduled_at__lte=now, scheduled_at__gte=oldest)
+        | (Q(status=PushCampaign.Status.DRAFT, scheduled_at__isnull=True,
+            created_at__lte=now - IMMEDIATE_GRACE, created_at__gte=oldest)
+           & ~Q(trigger_type=PushCampaign.TriggerType.MANUAL)),
+    )
+    ids = list(due.values_list('pk', flat=True))
+    for pk in ids:
+        send_campaign.delay(pk)
+    return f'due:{len(ids)}'

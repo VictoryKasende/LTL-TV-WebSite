@@ -273,7 +273,7 @@ class ScheduledPushTests(TestCase):
         campaign = PushCampaign.objects.get()
         self.assertEqual(campaign.status, PushCampaign.Status.SCHEDULED)
         self.assertEqual(campaign.scheduled_at, when)
-        self.assertEqual(apply_async.call_args.kwargs['eta'], when)
+        apply_async.assert_not_called()  # the minute sweep sends it at that time
 
     @patch('apps.notifications.tasks.send_campaign.apply_async')
     def test_rescheduling_moves_the_push(self, apply_async):
@@ -284,7 +284,18 @@ class ScheduledPushTests(TestCase):
         article.published_at = later
         article.save()
         self.assertEqual(PushCampaign.objects.get().scheduled_at, later)
-        self.assertEqual(apply_async.call_args.kwargs['eta'], later)
+        apply_async.assert_not_called()
+
+    @patch('apps.notifications.tasks.send_campaign.apply_async')
+    def test_published_now_instead_is_sent_now(self, apply_async):
+        from datetime import timedelta
+        from django.utils import timezone
+        article = self._article(timezone.now() + timedelta(days=2))
+        article.published_at = timezone.now() - timedelta(minutes=1)
+        article.save()
+        campaign = PushCampaign.objects.get()
+        self.assertLessEqual(campaign.scheduled_at, timezone.now())  # still due for the sweep
+        apply_async.assert_called_once_with((campaign.pk,))
 
     def test_send_skips_early_and_repeated_runs(self):
         from datetime import timedelta
@@ -297,3 +308,56 @@ class ScheduledPushTests(TestCase):
         self.assertEqual(send_campaign(early.pk), 'not-yet')
         done = PushCampaign.objects.create(title='t', body='b', status=PushCampaign.Status.SENT)
         self.assertEqual(send_campaign(done.pk), 'already-sent')
+
+
+class DueCampaignSweepTests(TestCase):
+    """dispatch_due_campaigns (every minute) sends what should have gone out."""
+
+    def _campaign(self, minutes_ago, **kw):
+        from datetime import timedelta
+        from django.utils import timezone
+        c = PushCampaign.objects.create(title='t', body='b', **kw)
+        PushCampaign.objects.filter(pk=c.pk).update(created_at=timezone.now() - timedelta(minutes=minutes_ago))
+        return c
+
+    def _due_ids(self):
+        from .tasks import dispatch_due_campaigns
+        with patch('apps.notifications.tasks.send_campaign.delay') as delay:
+            dispatch_due_campaigns()
+        return sorted(call.args[0] for call in delay.call_args_list)
+
+    def test_sends_due_scheduled_and_failed_immediate_dispatches(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        now = timezone.now()
+        due = self._campaign(60, status=PushCampaign.Status.SCHEDULED, scheduled_at=now - timedelta(minutes=1))
+        lost = self._campaign(10, status=PushCampaign.Status.DRAFT, trigger_type=PushCampaign.TriggerType.EPISODE,
+                              trigger_ref='episode:1')
+        manual_due = self._campaign(60, status=PushCampaign.Status.SCHEDULED,
+                                    scheduled_at=now - timedelta(minutes=3))
+        self.assertEqual(self._due_ids(), sorted([due.pk, lost.pk, manual_due.pk]))
+
+    def test_leaves_alone_drafts_future_old_and_sent(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        now = timezone.now()
+        self._campaign(10, status=PushCampaign.Status.DRAFT)  # composed by hand: an editor sends it
+        self._campaign(0, status=PushCampaign.Status.DRAFT, trigger_type=PushCampaign.TriggerType.ARTICLE,
+                       trigger_ref='article:1')  # its immediate dispatch is still running
+        self._campaign(10, status=PushCampaign.Status.SCHEDULED, scheduled_at=now + timedelta(hours=1))
+        self._campaign(60 * 30, status=PushCampaign.Status.SCHEDULED, scheduled_at=now - timedelta(days=3))
+        self._campaign(60 * 30, status=PushCampaign.Status.DRAFT, trigger_type=PushCampaign.TriggerType.EPISODE,
+                       trigger_ref='episode:2')  # missed long ago: not sent automatically
+        self._campaign(10, status=PushCampaign.Status.SENT, trigger_type=PushCampaign.TriggerType.EPISODE,
+                       trigger_ref='episode:3')
+        self.assertEqual(self._due_ids(), [])
+
+    @override_settings(VAPID_PRIVATE_KEY='fake-private-key', VAPID_EMAIL='test@ltltv.com')
+    def test_a_campaign_is_sent_once_even_if_queued_twice(self):
+        from .tasks import send_campaign
+        PushSubscription.objects.create(endpoint='https://push.example/1', p256dh_key='k', auth_key='a')
+        c = PushCampaign.objects.create(title='t', body='b', status=PushCampaign.Status.DRAFT)
+        with patch('apps.notifications.tasks.send_push_to_subscription.delay') as push:
+            self.assertEqual(send_campaign(c.pk), 'dispatched:1')
+            self.assertEqual(send_campaign(c.pk), 'already-sent')
+        self.assertEqual(push.call_count, 1)

@@ -76,7 +76,9 @@ services:
     volumes:
       - media_volume:/app/media
     entrypoint: []
-    command: celery -A config worker --loglevel=info --concurrency=2
+    # -B: the beat scheduler runs inside this single worker (minute push sweep,
+    # see CELERY_BEAT_SCHEDULE). Keep only one worker with -B.
+    command: celery -A config worker -B --schedule /tmp/celerybeat-schedule --loglevel=info --concurrency=2
 
   frontend:
     build:

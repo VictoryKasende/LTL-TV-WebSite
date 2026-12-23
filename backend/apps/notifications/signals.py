@@ -27,9 +27,10 @@ def _ensure_campaign_and_dispatch(*, title: str, body: str, url: str, image: str
     """Idempotently create a PushCampaign and dispatch it via Celery.
 
     Content scheduled for later (``publish_at`` in the future) isn't
-    online yet — a click would 404 — so the push is queued for that
-    moment instead. If the date moves before then, the queued push
-    follows it (``send_campaign`` checks ``scheduled_at``)."""
+    online yet — a click would 404 — so the campaign is saved as scheduled
+    and ``dispatch_due_campaigns`` (every minute) sends it at that moment.
+    If the date moves before then, the campaign follows it. A push due now
+    is queued at once; if that fails, the same minute task catches it."""
     from .models import PushCampaign
     from .tasks import send_campaign
 
@@ -38,7 +39,9 @@ def _ensure_campaign_and_dispatch(*, title: str, body: str, url: str, image: str
     if campaign:
         if campaign.status != PushCampaign.Status.SCHEDULED or campaign.scheduled_at == scheduled_at:
             return  # already sent / queued for the right time
-        campaign.scheduled_at = scheduled_at
+        # Published now instead: due now, so the minute task still sees it if
+        # the dispatch below fails.
+        campaign.scheduled_at = scheduled_at or timezone.now()
         campaign.save(update_fields=['scheduled_at'])
     else:
         campaign = PushCampaign.objects.create(
@@ -51,10 +54,12 @@ def _ensure_campaign_and_dispatch(*, title: str, body: str, url: str, image: str
             status=PushCampaign.Status.SCHEDULED if scheduled_at else PushCampaign.Status.DRAFT,
             scheduled_at=scheduled_at,
         )
+    if scheduled_at:
+        return  # dispatch_due_campaigns sends it when its time comes
     try:
-        send_campaign.apply_async((campaign.pk,), eta=scheduled_at)
+        send_campaign.apply_async((campaign.pk,))
     except Exception:
-        # Celery unreachable in dev — log but don't blow up the save().
+        # Queue unreachable: don't blow up the save(); the minute task retries.
         logger.exception('Could not enqueue push campaign %s', campaign.pk)
 
 

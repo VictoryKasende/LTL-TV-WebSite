@@ -152,6 +152,14 @@ CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = 'UTC'
+# Every minute: send push notifications whose time has come or whose dispatch
+# failed (apps/notifications/tasks.py). Beat runs inside the worker (-B).
+CELERY_BEAT_SCHEDULE = {
+    'dispatch-due-push-campaigns': {
+        'task': 'apps.notifications.tasks.dispatch_due_campaigns',
+        'schedule': 60.0,
+    },
+}
 
 # Run tasks synchronously in tests (no broker needed).
 import sys as _sys2  # noqa: E402

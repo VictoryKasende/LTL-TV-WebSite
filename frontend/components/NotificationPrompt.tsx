@@ -12,6 +12,33 @@ function urlBase64ToUint8Array(base64Url: string): ArrayBuffer {
   return Uint8Array.from([...raw].map((c) => c.charCodeAt(0))).buffer;
 }
 
+const SYNC_KEY = 'ltl-push-synced-at';
+const SYNC_EVERY_MS = 12 * 60 * 60 * 1000;
+
+/** Subscribes this browser (or reuses its subscription) and records it on the server. */
+async function subscribeAndRecord(): Promise<void> {
+  const registration = await navigator.serviceWorker.register('/sw.js');
+  await navigator.serviceWorker.ready;
+  let subscription = await registration.pushManager.getSubscription();
+  if (!subscription) {
+    const res = await fetch('/api/v1/notifications/vapid-public-key/');
+    const { public_key: publicKey } = await res.json();
+    if (!publicKey) throw new Error('no-vapid-key');
+    subscription = await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(publicKey),
+    });
+  }
+  const json = subscription.toJSON();
+  const saved = await fetch('/api/v1/notifications/subscribe/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys, locale: 'fr' }),
+  });
+  if (!saved.ok) throw new Error(`subscribe-${saved.status}`);
+  localStorage.setItem(SYNC_KEY, String(Date.now()));
+}
+
 export default function NotificationPrompt() {
   const [visible, setVisible] = useState(false);
   const [shown, setShown] = useState(false);
@@ -22,9 +49,20 @@ export default function NotificationPrompt() {
       typeof window === 'undefined' ||
       !('serviceWorker' in navigator) ||
       !('PushManager' in window) ||
-      !('Notification' in window) ||
-      Notification.permission !== 'default'
+      !('Notification' in window)
     ) {
+      return;
+    }
+    // Already accepted: quietly re-record this browser, so a subscription the
+    // browser renewed or the server dropped after an error comes back.
+    if (Notification.permission === 'granted') {
+      const last = Number(localStorage.getItem(SYNC_KEY) || 0);
+      if (Date.now() - last > SYNC_EVERY_MS) {
+        subscribeAndRecord().catch(() => {});
+      }
+      return;
+    }
+    if (Notification.permission !== 'default') {
       return;
     }
     const timer = setTimeout(() => {
@@ -42,23 +80,7 @@ export default function NotificationPrompt() {
   async function accept() {
     setBusy(true);
     try {
-      await navigator.serviceWorker.register('/sw.js');
-      const res = await fetch('/api/v1/notifications/vapid-public-key/');
-      const { public_key: publicKey } = await res.json();
-      if (!publicKey) throw new Error('no-vapid-key');
-
-      const registration = await navigator.serviceWorker.ready;
-      const subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(publicKey),
-      });
-
-      const json = subscription.toJSON();
-      await fetch('/api/v1/notifications/subscribe/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys, locale: 'fr' }),
-      });
+      await subscribeAndRecord();
     } catch {
       // Permission refusée ou abonnement impossible — on referme simplement.
     } finally {
