@@ -604,3 +604,29 @@ class TrashHistoryTests(_SignedIn):
             payloads = thread.call_args.kwargs["args"][0]
             self.assertEqual([p["to"][0]["email"] for p in payloads], ["kalala@example.com"])
             self.assertIn("la période Mes vacances « Été » est prévue du", payloads[0]["textContent"])
+
+
+class BroadcastNameTests(TestCase):
+    """Une diffusion s'affiche avec le nom de son émission (admin, historique)."""
+
+    def test_str_uses_the_program_name_or_its_code(self):
+        import datetime
+        Program.objects.create(code="raf", name="Rafraîchissement")
+        day = datetime.date(2026, 12, 23)
+        self.assertEqual(str(Broadcast.objects.create(program="raf", air_date=day)), "Rafraîchissement · 23/12/2026")
+        self.assertEqual(str(Broadcast.objects.create(program="ancienne", air_date=day)), "ancienne · 23/12/2026")
+
+    def test_admin_can_open_save_and_delete_a_broadcast(self):
+        import datetime
+        from django.test import Client
+        Program.objects.create(code="raf", name="Rafraîchissement")
+        b = Broadcast.objects.create(program="raf", air_date=datetime.date(2026, 12, 23))
+        root = User.objects.create_superuser(username="root", email="root@ltltv.com", password="x")
+        client = Client()
+        client.force_login(root)
+        url = f"/admin/planning/broadcast/{b.pk}/"
+        self.assertEqual(client.get(url + "change/").status_code, 200)
+        self.assertEqual(client.get(url + "delete/").status_code, 200)
+        response = client.post(url + "delete/", {"post": "yes"})
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(Broadcast.objects.filter(pk=b.pk).exists())

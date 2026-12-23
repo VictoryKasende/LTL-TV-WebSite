@@ -185,6 +185,11 @@ class Broadcast(Trashable):
                                     name="one_live_broadcast_per_program_and_date"),
         ]
 
+    def get_program_display(self):
+        """Le nom de l'émission (le champ ne garde que son code)."""
+        program = Program.objects.filter(code=self.program).only("name").first()
+        return program.name if program else self.program
+
     def __str__(self):
         return f"{self.get_program_display()} · {self.air_date:%d/%m/%Y}"
 
