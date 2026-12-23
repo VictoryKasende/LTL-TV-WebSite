@@ -130,3 +130,98 @@ class PromoteUserCommandTests(TestCase):
         from django.core.management.base import CommandError
         with self.assertRaises(CommandError):
             call_command('promote_user', 'nobody@x.com', 'admin', stdout=StringIO())
+
+
+class AdminHomeTests(TestCase):
+    """Tableau de bord de l'admin (apps.dashboard.home) et sa mise à jour automatique."""
+
+    def setUp(self):
+        from django.core.cache import cache
+        from django.test import Client
+        cache.clear()
+        self.root = User.objects.create_superuser(username='root', email='root@ltltv.com', password='x',
+                                                  first_name='Victory')
+        self.client = Client()
+
+    def _redac(self):
+        from django.contrib.auth.models import Permission
+        u = User.objects.create_user(username='redac', email='r@x.com', password='x', is_staff=True)
+        u.user_permissions.add(*Permission.objects.filter(codename__in=['view_article', 'view_episode']))
+        return u
+
+    def test_home_page_shows_every_block_to_an_admin(self):
+        Article.objects.create(title='Brouillon', content_md='x')
+        ContactMessage.objects.create(name='Alice', email='a@x.com', message='hi')
+        self.client.force_login(self.root)
+        html = self.client.get('/admin/').content.decode()
+        for text in ('Bonjour Victory', 'À traiter maintenant', 'Article(s) en brouillon',
+                     'Message(s) de contact sans réponse', "Aujourd'hui à l'antenne",
+                     'État du système', 'Dernières notifications envoyées', 'Activité récente',
+                     'hx-get="/admin/tableau-de-bord/blocs/"'):
+            self.assertIn(text, html.replace('&#x27;', "'"))
+        # Au premier chargement, les pastilles ne sont pas dupliquées.
+        self.assertNotIn('hx-swap-oob', html)
+
+    def test_blocks_endpoint_refreshes_blocks_and_menu_badges(self):
+        ContactMessage.objects.create(name='Alice', email='a@x.com', message='hi')
+        self.client.force_login(self.root)
+        response = self.client.get('/admin/tableau-de-bord/blocs/')
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertIn('À traiter maintenant', html)
+        self.assertIn('id="ltl-badge-audience"', html)
+        self.assertIn('hx-swap-oob="true"', html)
+        self.assertNotIn('<nav', html)  # seulement les blocs, pas la page entière
+
+    def test_blocks_endpoint_is_for_staff_only(self):
+        response = self.client.get('/admin/tableau-de-bord/blocs/')
+        self.assertEqual(response.status_code, 302)
+
+    def test_editor_sees_only_their_blocks(self):
+        from django.test import RequestFactory
+        from . import home
+        request = RequestFactory().get('/admin/')
+        request.user = self._redac()
+        Article.objects.create(title='Brouillon', content_md='x')
+        ContactMessage.objects.create(name='Alice', email='a@x.com', message='hi')
+        ctx = home.dashboard_context(request)
+        self.assertIsNone(ctx['ltl_health'])
+        self.assertIsNone(ctx['ltl_on_air'])
+        self.assertIsNone(ctx['ltl_pushes'])
+        self.assertEqual([t['space'] for t in ctx['ltl_todos']], ['Publier'])
+
+    def test_queue_health_follows_the_heartbeat(self):
+        from django.core.cache import cache
+        from django.test import RequestFactory
+        from . import home
+        request = RequestFactory().get('/admin/')
+        request.user = self.root
+        queue = lambda: home.health(request)[0]  # noqa: E731
+        self.assertEqual(queue()['state'], 'warn')
+        cache.set(home.HEARTBEAT_KEY, timezone.now(), None)
+        self.assertEqual(queue()['state'], 'ok')
+        cache.set(home.HEARTBEAT_KEY, timezone.now() - timedelta(minutes=10), None)
+        self.assertEqual(queue()['state'], 'danger')
+        self.assertEqual(home.overall(home.health(request))['label'], 'Un problème à régler')
+
+    def test_campaign_sweep_writes_the_heartbeat(self):
+        from django.core.cache import cache
+        from apps.notifications.tasks import dispatch_due_campaigns
+        from . import home
+        dispatch_due_campaigns()
+        self.assertIsNotNone(cache.get(home.HEARTBEAT_KEY))
+
+    def test_today_on_air_lists_broadcasts_and_unassigned_tasks(self):
+        from django.test import RequestFactory
+        from apps.planning.models import Broadcast, BroadcastTask, Program
+        from . import home
+        Program.objects.create(code='raf', name='Rafraîchissement')
+        b = Broadcast.objects.create(program='raf', air_date=timezone.localdate(), theme='La grâce')
+        BroadcastTask.objects.create(broadcast=b, title='Monter la vidéo')
+        request = RequestFactory().get('/admin/')
+        request.user = self.root
+        air = home.on_air_today(request)
+        self.assertEqual(air['rows'][0]['title'], 'Rafraîchissement')
+        self.assertEqual(air['rows'][0]['state'], '1 tâche(s) ouverte(s)')
+        planning = [t for t in home.todos(request) if t['space'] == 'Planning']
+        self.assertEqual(planning[0]['n'], 1)

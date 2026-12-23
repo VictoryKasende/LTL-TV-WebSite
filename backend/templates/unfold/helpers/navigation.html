@@ -1,0 +1,99 @@
+{% load i18n static ltl_admin %}
+{% ltl_navigation as nav %}
+{# Menu de gauche de l'administration LTL TV : remplace celui d'Unfold. #}
+{# La structure (espaces, pages, onglets) est dans apps/common/admin_nav.py. #}
+<div class="relative min-w-sidebar transition-width w-sidebar z-30">
+    <nav id="nav-sidebar" class="ltl-nav bottom-0 fixed max-h-screen top-0 transition-width w-sidebar" aria-label="Menu principal">
+        <div class="ltl-nav-inner">
+            <a href="{% url 'admin:index' %}" class="ltl-nav-logo">
+                <img src="{% static 'logo-ltl-white.svg' %}" alt="LTL TV — accueil de l'administration" width="59" height="25">
+            </a>
+
+            {% if sidebar_show_search %}
+                <div class="ltl-nav-search" x-data="{openSearchResults: false}">
+                    <label class="ltl-nav-search-box">
+                        <span class="material-symbols-outlined md-18" aria-hidden="true">search</span>
+                        <input type="search"
+                               id="nav-filter"
+                               name="s"
+                               autocomplete="off"
+                               x-on:blur="setTimeout(function() {openSearchResults = false}, 200)"
+                               x-on:focus="openSearchResults=true"
+                               hx-get="{% url 'admin:search' %}"
+                               hx-trigger="keyup changed delay:300ms, search"
+                               hx-target="#search-results"
+                               placeholder="Rechercher une page"
+                               aria-label="Rechercher une page de l'administration">
+                        <kbd class="ltl-nav-kbd">Ctrl K</kbd>
+                    </label>
+                    <div id="search-results" class="ltl-nav-search-results" x-show="openSearchResults"></div>
+                </div>
+            {% endif %}
+
+            {% if nav.quick_create %}
+                <div class="ltl-nav-create" x-data="{openCreate: false}" x-on:keydown.escape="openCreate = false" x-on:click.outside="openCreate = false">
+                    <button type="button" class="ltl-nav-create-btn" x-on:click="openCreate = !openCreate" x-bind:aria-expanded="openCreate.toString()" aria-haspopup="true">
+                        <span class="material-symbols-outlined md-18" aria-hidden="true">add</span>
+                        Créer
+                    </button>
+                    <div class="ltl-nav-create-menu" x-show="openCreate" x-transition.opacity style="display: none">
+                        {% for item in nav.quick_create %}
+                            <a href="{{ item.link }}">
+                                <span class="material-symbols-outlined md-18" aria-hidden="true">{{ item.icon }}</span>
+                                {{ item.title }}
+                            </a>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+
+            <div class="ltl-nav-scroll">
+                {% for space in nav.spaces %}
+                    {% if space.link %}
+                        <a href="{{ space.link }}" class="ltl-nav-space{% if space.active %} is-active{% endif %}"{% if space.active %} aria-current="page"{% endif %}>
+                            <span class="material-symbols-outlined" aria-hidden="true">{{ space.icon }}</span>
+                            <span class="ltl-nav-space-title">{{ space.title }}</span>
+                        </a>
+                    {% else %}
+                        <div x-data="{open: {% if space.active %}true{% else %}$persist(false).as('ltl-nav-{{ space.key }}'){% endif %}}">
+                            <button type="button" class="ltl-nav-space{% if space.active %} has-active{% endif %}" x-on:click="open = !open" x-bind:aria-expanded="open.toString()" aria-expanded="{% if space.active %}true{% else %}false{% endif %}">
+                                <span class="material-symbols-outlined" aria-hidden="true">{{ space.icon }}</span>
+                                <span class="ltl-nav-space-title">{{ space.title }}</span>
+                                {% if space.badge_id %}<span id="{{ space.badge_id }}" class="ltl-nav-badge" title="Éléments à traiter"{% if not space.badge %} hidden{% endif %}>{{ space.badge }}</span>{% endif %}
+                                <span class="material-symbols-outlined md-18 ltl-nav-chevron" x-bind:class="{'is-open': open}" aria-hidden="true">chevron_right</span>
+                            </button>
+                            <ol class="ltl-nav-pages" x-show="open"{% if not space.active %} style="display: none"{% endif %}>
+                                {% for page in space.pages %}
+                                    <li>
+                                        <a href="{{ page.link }}" class="ltl-nav-page{% if page.active %} is-active{% endif %}"{% if page.active %} aria-current="page"{% endif %}>
+                                            <span class="ltl-nav-page-title">{{ page.title }}</span>
+                                            {% if page.badge_id %}<span id="{{ page.badge_id }}" class="ltl-nav-badge"{% if not page.badge %} hidden{% endif %}>{{ page.badge }}</span>{% endif %}
+                                        </a>
+                                    </li>
+                                {% endfor %}
+                            </ol>
+                        </div>
+                    {% endif %}
+                {% endfor %}
+            </div>
+
+            <div class="ltl-nav-footer">
+                {% if nav.show_guide %}
+                    <a href="{% url 'admin-guide' %}" class="ltl-nav-guide">
+                        <span class="material-symbols-outlined md-18" aria-hidden="true">menu_book</span>
+                        Guide de l'administration
+                    </a>
+                {% endif %}
+                {% if nav.user_name %}
+                    <div class="ltl-nav-user">
+                        <span class="ltl-nav-avatar" aria-hidden="true">{{ nav.user_initials }}</span>
+                        <span class="ltl-nav-user-text">
+                            <span class="ltl-nav-user-name">{{ nav.user_name }}</span>
+                            <span class="ltl-nav-user-role">{{ nav.user_role }}</span>
+                        </span>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </nav>
+</div>

@@ -11,7 +11,7 @@ from apps.accounts.views import (
     ThrottledTokenRefreshView,
     ThrottledTokenVerifyView,
 )
-from apps.dashboard.views import admin_guide_view
+from apps.dashboard.views import admin_guide_view, dashboard_blocks_view
 from apps.planning import views as planning_views
 
 api_v1_patterns = [
@@ -32,8 +32,12 @@ api_v1_patterns = [
     path('events/',        include('apps.events.urls')),
 ]
 
+# Titre de la page d'accueil de l'admin (au lieu de « Site d'administration »).
+admin.site.index_title = 'Tableau de bord'
+
 urlpatterns = [
     path('admin/guide/', admin_guide_view, name='admin-guide'),
+    path('admin/tableau-de-bord/blocs/', dashboard_blocks_view, name='admin-dashboard-blocks'),
     # CKEditor image uploads — under /admin/ because nginx only forwards
     # /admin/ and /api/ to Django in production.
     path('admin/ckeditor5/', include('django_ckeditor_5.urls')),

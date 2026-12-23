@@ -76,3 +76,97 @@ class InternalUrlChoicesTests(TestCase):
         self.assertIn(deep_link, urls)
         self.assertEqual(urls[deep_link], 'Épisode — Émission lien — Épisode lien')
         self.assertFalse(any('Brouillon' in label for label in urls.values()))
+
+
+class AdminNavigationTests(TestCase):
+    """Le menu de gauche (apps/common/admin_nav.py) et ses onglets."""
+
+    def setUp(self):
+        from django.test import RequestFactory
+        self.factory = RequestFactory()
+
+    def _request(self, user, path='/admin/'):
+        request = self.factory.get(path)
+        request.user = user
+        return request
+
+    def test_every_tab_points_to_a_registered_admin_list(self):
+        from django.contrib import admin
+        from django.apps import apps as django_apps
+        from apps.common.admin_nav import NAVIGATION, QUICK_CREATE
+        models = [t['model'] for s in NAVIGATION for p in s['pages'] for t in p['tabs']]
+        models += [m for _, _, m in QUICK_CREATE]
+        for label in models:
+            model = django_apps.get_model(label)
+            self.assertIn(model, admin.site._registry, label)
+
+    def test_every_admin_list_is_in_the_menu(self):
+        """Aucune table de l'admin ne doit disparaître du menu."""
+        from django.contrib import admin
+        from apps.common.admin_nav import NAVIGATION
+        in_menu = {t['model'] for s in NAVIGATION for p in s['pages'] for t in p['tabs']}
+        # Déjà absentes de l'ancien menu : rôles (gérés dans « Comptes et
+        # rôles »), mots-clés, commentaires et images de bannière (en ligne).
+        ignored = {'auth.group', 'taggit.tag', 'emissions.episodecomment', 'banners.bannerimage'}
+        for model in admin.site._registry:
+            label = model._meta.label_lower
+            if label in ignored or model._meta.proxy and label not in in_menu:
+                continue
+            self.assertIn(label, in_menu, f'{label} manque dans le menu')
+
+    def test_superuser_sees_the_six_spaces(self):
+        from apps.common.admin_nav import build_navigation
+        root = User.objects.create_superuser(username='root', email='root@ltltv.com', password='x')
+        spaces = build_navigation(self._request(root))
+        self.assertEqual([s['key'] for s in spaces],
+                         ['accueil', 'publier', 'planning', 'audience', 'equipe', 'reglages'])
+
+    def test_a_scoped_user_only_sees_what_their_permissions_allow(self):
+        from django.contrib.auth.models import Permission
+        from apps.common.admin_nav import build_navigation
+        u = User.objects.create_user(username='redac', email='r@x.com', password='x', is_staff=True)
+        u.user_permissions.add(Permission.objects.get(codename='view_article'))
+        spaces = build_navigation(self._request(u))
+        self.assertEqual([s['key'] for s in spaces], ['accueil', 'publier'])
+        self.assertEqual([p['title'] for p in spaces[1]['pages']], ['Articles'])
+
+    def test_a_merged_page_links_to_the_first_tab_the_user_may_open(self):
+        from django.contrib.auth.models import Permission
+        from apps.common.admin_nav import build_navigation
+        u = User.objects.create_user(username='cat', email='c@x.com', password='x', is_staff=True)
+        u.user_permissions.add(Permission.objects.get(codename='view_category', content_type__app_label='articles'))
+        reglages = [s for s in build_navigation(self._request(u)) if s['key'] == 'reglages'][0]
+        self.assertEqual(reglages['pages'][0]['link'], '/admin/articles/category/')
+
+    def test_page_is_active_on_any_of_its_tabs(self):
+        from apps.common.admin_nav import build_navigation
+        root = User.objects.create_superuser(username='root', email='root@ltltv.com', password='x')
+        spaces = build_navigation(self._request(root, '/admin/planning/sentreminder/'))
+        reglages = [s for s in spaces if s['key'] == 'reglages'][0]
+        self.assertTrue(reglages['active'])
+        active = [p['title'] for p in reglages['pages'] if p['active']]
+        self.assertEqual(active, ['Rappels et e-mails'])
+
+    def test_audience_badge_counts_new_messages_and_pending_testimonials(self):
+        from apps.common.admin_nav import badge_audience
+        from apps.contacts.models import ContactMessage
+        root = User.objects.create_superuser(username='root', email='root@ltltv.com', password='x')
+        before = badge_audience(self._request(root))
+        ContactMessage.objects.create(name='A', email='a@x.com', subject='s', message='m', status='new')
+        self.assertEqual(badge_audience(self._request(root)), before + 1)
+
+    def test_admin_pages_render_the_new_menu(self):
+        from django.test import Client
+        root = User.objects.create_superuser(username='root', email='root@ltltv.com', password='x')
+        client = Client()
+        client.force_login(root)
+        for url in ('/admin/', '/admin/planning/reminderrule/', '/admin/contacts/contactmessage/'):
+            response = client.get(url)
+            self.assertEqual(response.status_code, 200, url)
+            html = response.content.decode()
+            self.assertIn('ltl-nav', html, url)
+            self.assertIn('Rappels et e-mails', html, url)
+        # Les onglets de la page fusionnée apparaissent sur la liste.
+        html = client.get('/admin/planning/sentreminder/').content.decode()
+        self.assertIn('Rappels automatiques', html)
+        self.assertIn('Rappels envoyés', html)

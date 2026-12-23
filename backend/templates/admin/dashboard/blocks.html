@@ -1,0 +1,163 @@
+{% load i18n %}
+{# Blocs du tableau de bord. Rendus dans admin/index.html au chargement, puis #}
+{# renvoyés toutes les 30 s par dashboard_blocks_view (htmx), sans recharger. #}
+<header class="ltl-dash-head">
+    <div>
+        <p class="ltl-dash-date">{{ ltl_today|date:"l j F"|capfirst }}</p>
+        <h1 class="ltl-dash-hello">Bonjour {{ ltl_first_name }}</h1>
+    </div>
+    <div class="ltl-dash-head-actions">
+        {% if ltl_overall %}
+            <span class="ltl-chip" style="background: {{ ltl_overall.bg }}; color: {{ ltl_overall.ink }}">
+                <span class="ltl-dot" style="background: {{ ltl_overall.dot }}" aria-hidden="true"></span>{{ ltl_overall.label }}
+            </span>
+        {% endif %}
+        <a href="/" class="ltl-btn-ghost" target="_blank" rel="noopener">Voir le site</a>
+    </div>
+</header>
+
+<section class="ltl-dash-section" aria-labelledby="ltl-todo">
+    <h2 id="ltl-todo" class="ltl-dash-kicker">À traiter maintenant</h2>
+    {% if ltl_todos %}
+        <div class="ltl-todo-grid">
+            {% for t in ltl_todos %}
+                <a href="{{ t.link }}" class="ltl-todo">
+                    <span class="ltl-todo-top">
+                        <span class="ltl-todo-space">{{ t.space }}</span>
+                        <span class="ltl-chip ltl-chip-sm" style="background: {{ t.bg }}; color: {{ t.ink }}">{{ t.tag }}</span>
+                    </span>
+                    <span class="ltl-todo-n">{{ t.n }}</span>
+                    <span class="ltl-todo-label">{{ t.label }}</span>
+                    <span class="ltl-todo-cta">{{ t.cta }} →</span>
+                </a>
+            {% endfor %}
+        </div>
+    {% else %}
+        <p class="ltl-all-clear">
+            <span class="material-symbols-outlined" aria-hidden="true">task_alt</span>
+            Rien à traiter pour le moment.
+        </p>
+    {% endif %}
+</section>
+
+{% if ltl_on_air is not None or ltl_health is not None %}
+<div class="ltl-dash-row">
+    {% if ltl_on_air is not None %}
+        <section class="ltl-panel ltl-grow-2" aria-labelledby="ltl-air">
+            <div class="ltl-panel-head">
+                <h2 id="ltl-air">Aujourd'hui à l'antenne</h2>
+                <a href="/admin/planning/broadcast/?air_date__day={{ ltl_on_air.date.day }}&amp;air_date__month={{ ltl_on_air.date.month }}&amp;air_date__year={{ ltl_on_air.date.year }}">Ouvrir le planning</a>
+            </div>
+            {% if ltl_on_air.rows %}
+                <div class="ltl-table-wrap">
+                    <table class="ltl-table">
+                        <thead><tr>
+                            <th scope="col" style="width: 16%">Quand</th>
+                            <th scope="col" style="width: 38%">Émission ou événement</th>
+                            <th scope="col" style="width: 24%">Orateur</th>
+                            <th scope="col" style="width: 22%">État</th>
+                        </tr></thead>
+                        <tbody>
+                            {% for r in ltl_on_air.rows %}
+                                <tr>
+                                    <td class="ltl-strong">{{ r.when }}</td>
+                                    <td>
+                                        <a href="{{ r.link }}" class="ltl-row-link">
+                                            <span class="ltl-swatch" style="background: {{ r.color }}" aria-hidden="true"></span>
+                                            <span>
+                                                <span class="ltl-strong">{{ r.title }}</span>
+                                                <span class="ltl-muted">{{ r.subtitle }}</span>
+                                            </span>
+                                        </a>
+                                    </td>
+                                    <td>{{ r.who }}</td>
+                                    <td><span class="ltl-chip ltl-chip-sm" style="background: {{ r.bg }}; color: {{ r.ink }}">{{ r.state }}</span></td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="ltl-empty">Aucune diffusion ni aucun événement prévu aujourd'hui dans LTL Plan.</p>
+            {% endif %}
+        </section>
+    {% endif %}
+
+    {% if ltl_health is not None %}
+        <section class="ltl-panel ltl-grow-1 ltl-panel-pad" aria-labelledby="ltl-health">
+            <h2 id="ltl-health" class="ltl-panel-title">État du système</h2>
+            {% for h in ltl_health %}
+                <div class="ltl-health-row">
+                    <span class="ltl-dot" style="background: {{ h.dot }}" aria-hidden="true"></span>
+                    <span class="ltl-health-label">{{ h.label }}</span>
+                    <span class="ltl-muted ltl-right">{{ h.detail }}</span>
+                </div>
+            {% endfor %}
+        </section>
+    {% endif %}
+</div>
+{% endif %}
+
+<div class="ltl-dash-row">
+    {% if ltl_pushes is not None %}
+        <section class="ltl-panel ltl-grow-3" aria-labelledby="ltl-push">
+            <div class="ltl-panel-head">
+                <h2 id="ltl-push">Dernières notifications envoyées</h2>
+                <a href="/admin/notifications/pushcampaign/add/">Nouvelle notification</a>
+            </div>
+            {% if ltl_pushes %}
+                <div class="ltl-table-wrap">
+                    <table class="ltl-table">
+                        <thead><tr>
+                            <th scope="col" style="width: 52%">Notification</th>
+                            <th scope="col" style="width: 20%">Envoyée</th>
+                            <th scope="col" style="width: 28%">Reçue</th>
+                        </tr></thead>
+                        <tbody>
+                            {% for p in ltl_pushes %}
+                                <tr>
+                                    <td><a href="{{ p.link }}" class="ltl-strong ltl-plain-link">{{ p.title }}</a></td>
+                                    <td>{{ p.sent|date:"j N, H:i" }}</td>
+                                    <td>
+                                        {% if p.failed %}
+                                            <span class="ltl-chip ltl-chip-sm" style="background: #FDE7E7; color: #A12020">Échec</span>
+                                        {% else %}
+                                            <span class="ltl-meter">
+                                                <span class="ltl-meter-track"><span class="ltl-meter-fill" style="width: {{ p.pct }}%"></span></span>
+                                                <span class="ltl-strong">{{ p.delivered }}/{{ p.target }}</span>
+                                            </span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="ltl-empty">Aucune notification envoyée pour l'instant.</p>
+            {% endif %}
+        </section>
+    {% endif %}
+
+    <section class="ltl-panel ltl-grow-2 ltl-panel-pad" aria-labelledby="ltl-activity">
+        <h2 id="ltl-activity" class="ltl-panel-title">Activité récente</h2>
+        {% for a in ltl_activity %}
+            <div class="ltl-activity-row">
+                <span class="ltl-avatar" aria-hidden="true">{{ a.initials }}</span>
+                <span>
+                    <span class="ltl-activity-text">{{ a.text }}</span>
+                    <span class="ltl-muted">{{ a.when }}</span>
+                </span>
+            </div>
+        {% empty %}
+            <p class="ltl-empty" style="padding: 8px 0 0">Pas encore d'activité.</p>
+        {% endfor %}
+    </section>
+</div>
+
+{% if ltl_oob %}
+    {# Les pastilles du menu suivent la mise à jour (htmx « out of band »). #}
+    {% for b in ltl_badges %}
+        <span id="{{ b.id }}" class="ltl-nav-badge" hx-swap-oob="true"{% if not b.n %} hidden{% endif %}>{{ b.n }}</span>
+    {% endfor %}
+{% endif %}

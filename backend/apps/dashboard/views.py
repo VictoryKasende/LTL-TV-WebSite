@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from django.contrib import admin
+from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import render
@@ -37,3 +38,18 @@ def admin_guide_view(request):
         'title': "Guide de l'administration",
     }
     return render(request, 'admin/guide.html', context)
+
+
+@staff_member_required
+def dashboard_blocks_view(request):
+    """Les blocs du tableau de bord, sans le reste de la page.
+
+    Appelée toutes les 30 secondes par htmx depuis la page d'accueil de
+    l'admin : la page se met à jour sans être rechargée, et les pastilles du
+    menu suivent (``hx-swap-oob``).
+    """
+    from .home import dashboard_context
+
+    context = dashboard_context(request)
+    context['ltl_oob'] = True
+    return render(request, 'admin/dashboard/blocks.html', context)
