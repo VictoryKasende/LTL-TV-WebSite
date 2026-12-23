@@ -457,6 +457,7 @@ PUBLIC_URL = config('PUBLIC_URL', default='https://plan-api.ltltv.com').rstrip('
 from django.templatetags.static import static  # noqa: E402
 
 from apps.common.admin_nav import unfold_tabs  # noqa: E402
+from apps.common.static_version import versioned  # noqa: E402
 
 UNFOLD = {
     'SITE_TITLE': 'LTL TV — Administration',
@@ -516,8 +517,10 @@ UNFOLD = {
         'modeltranslation': {'flags': {}},
     },
     'DASHBOARD_CALLBACK': 'apps.dashboard.callbacks.dashboard_callback',
-    'STYLES': [lambda request: static('admin/ltl-admin.css')],
-    'SCRIPTS': [lambda request: static('admin/ltl-admin.js')],
+    # Avec un numéro de version : les navigateurs reprennent le fichier dès
+    # qu'il change (nginx les garde sinon 30 jours en cache).
+    'STYLES': [versioned('admin/ltl-admin.css')],
+    'SCRIPTS': [versioned('admin/ltl-admin.js')],
     # Le menu de gauche et les onglets viennent de apps/common/admin_nav.py ;
     # le gabarit templates/unfold/helpers/navigation.html dessine le menu.
     'SIDEBAR': {

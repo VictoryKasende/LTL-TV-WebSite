@@ -288,3 +288,15 @@ class AdminLoginPageTests(TestCase):
         User.objects.create_user(username='staff2', email='staff2@ltltv.com', password='bon-mot-de-passe', is_staff=True)
         r = Client().post('/admin/login/?next=/admin/', {'username': 'staff2@ltltv.com', 'password': 'bon-mot-de-passe'})
         self.assertEqual(r.status_code, 302)
+
+
+class StaticVersionTests(TestCase):
+    """Les fichiers de l'admin portent un numéro de version (cache des navigateurs)."""
+
+    def test_admin_pages_link_versioned_files(self):
+        import re
+        from django.test import Client
+        html = Client().get('/admin/login/').content.decode()
+        self.assertRegex(html, r'/static/admin/ltl-admin\.css\?v=[0-9a-f]{10}')
+        self.assertRegex(html, r'/static/admin/ltl-admin\.js\?v=[0-9a-f]{10}')
+        self.assertTrue(re.search(r'ltl-admin\.css\?v=(?!0")', html))
