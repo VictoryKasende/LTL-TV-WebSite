@@ -6,6 +6,9 @@ boutons (Publier, Marquer lu, Approuver…). Un clic envoie la demande en
 arrière-plan (htmx, fourni par Unfold) ; le serveur fait l'action et renvoie
 la cellule mise à jour, un message de confirmation et les pastilles du menu.
 
+Une action avec ``confirm`` ouvre d'abord la fenêtre de confirmation de
+l'admin (static/admin/ltl-admin.js), jamais celle du navigateur.
+
 Chaque admin décrit ses actions :
 
     def get_quick_actions(self, obj):   # boutons proposés pour cette ligne

@@ -298,3 +298,31 @@ button.ltl-switch.is-on .ltl-switch-knob { transform: translateX(18px); }
   .ltl-toast { animation: ltl-toast-out .01s linear 4s forwards; }
   button.ltl-switch, .ltl-switch-knob { transition: none; }
 }
+
+/* ------------------------------------------- Fenêtre de confirmation */
+dialog.ltl-dialog {
+  width: min(440px, calc(100vw - 32px)); padding: 0; border: 0; border-radius: 14px;
+  background: #fff; color: #2C2C2C; font-family: Arial, Helvetica, sans-serif;
+  box-shadow: 0 24px 64px -16px rgba(15, 17, 20, .45);
+}
+dialog.ltl-dialog::backdrop { background: rgba(15, 17, 20, .55); }
+dialog.ltl-dialog[open] { animation: ltl-dialog-in .16s ease-out; }
+@keyframes ltl-dialog-in { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+.ltl-dialog-box { margin: 0; padding: 24px; display: flex; flex-direction: column; gap: 12px; }
+.ltl-dialog-title { margin: 0; font-size: 18px; font-weight: 700; color: #212870; }
+.ltl-dialog-text { margin: 0; font-size: 14px; line-height: 1.5; color: #52525B; }
+.ltl-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+.ltl-dialog-actions button {
+  min-height: 42px; padding: 0 18px; border-radius: 8px; cursor: pointer;
+  font: 700 14px Arial, sans-serif;
+}
+button.ltl-dialog-cancel { border: 1px solid #D4D4D8; background: #fff; color: #212870; }
+button.ltl-dialog-cancel:hover { border-color: #3D53EA; background: #EEF0FF; }
+button.ltl-dialog-ok { border: 1px solid #3D53EA; background: #3D53EA; color: #fff; }
+button.ltl-dialog-ok:hover { background: #2D40D0; border-color: #2D40D0; }
+.ltl-dialog-actions button:focus-visible { outline: 2px solid #3D53EA; outline-offset: 2px; }
+.dark dialog.ltl-dialog { background: #242428; color: #F4F4F5; }
+.dark .ltl-dialog-title { color: #fff; }
+.dark .ltl-dialog-text { color: #D4D4D8; }
+.dark button.ltl-dialog-cancel { background: #242428; border-color: #52525B; color: #fff; }
+@media (prefers-reduced-motion: reduce) { dialog.ltl-dialog[open] { animation: none; } }

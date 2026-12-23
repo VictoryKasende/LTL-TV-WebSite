@@ -8,7 +8,7 @@
                 hx-post="{{ a.url }}"
                 hx-target="#{{ cell_id }}"
                 hx-swap="outerHTML"
-                {% if a.confirm %}hx-confirm="{{ a.confirm }}"{% endif %}>
+                {% if a.confirm %}data-ltl-confirm="{{ a.confirm }}" data-ltl-confirm-title="{{ a.label }} ?" data-ltl-confirm-label="{{ a.label }}"{% endif %}>
             {% if a.icon %}<span class="material-symbols-outlined" aria-hidden="true">{{ a.icon }}</span>{% endif %}{{ a.label }}
         </button>
     {% endfor %}

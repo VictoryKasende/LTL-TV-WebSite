@@ -186,7 +186,10 @@ class QuickActionsTests(TestCase):
         a = Article.objects.create(title='Noël', content_md='x')
         html = self.client.get('/admin/articles/article/').content.decode()
         self.assertIn(f'/admin/articles/article/{a.pk}/rapide/publish/', html)
-        self.assertIn('hx-confirm=', html)  # publier envoie une notification : on confirme
+        # Publier envoie une notification : la fenêtre de confirmation de l'admin s'ouvre
+        # (pas celle du navigateur : aucun hx-confirm).
+        self.assertIn('data-ltl-confirm=', html)
+        self.assertNotIn('hx-confirm=', html)
 
         r = self.client.post(f'/admin/articles/article/{a.pk}/rapide/publish/')
         self.assertEqual(r.status_code, 200)
