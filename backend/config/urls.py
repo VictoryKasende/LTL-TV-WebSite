@@ -49,6 +49,7 @@ urlpatterns = [
     # the installed apps: in production they're served on their own host
     # (plan-api.ltltv.com, see nginx.conf), not on ltltv.com.
     path('', planning_views.health),
+    path('v1/push/', include('apps.planning_push.urls')),
     path('v1/', include('apps.planning.urls')),
     # Calendars (.ics): secret addresses, no sign-in, for Google Agenda,
     # Apple Calendrier, Outlook…

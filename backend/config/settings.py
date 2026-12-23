@@ -78,6 +78,9 @@ LOCAL_APPS = [
     # LTL Plan, the team's planning app: its own API under /v1 and
     # calendars under /calendar (see apps/planning/api.py).
     'apps.planning',
+    # Push notifications for LTL Plan: each bell notification of the app is
+    # also pushed to the member's browsers (apps/planning_push, /v1/push/…).
+    'apps.planning_push',
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -158,6 +161,11 @@ CELERY_BEAT_SCHEDULE = {
     'dispatch-due-push-campaigns': {
         'task': 'apps.notifications.tasks.dispatch_due_campaigns',
         'schedule': 60.0,
+    },
+    # LTL Plan: push the app's new bell notifications (apps/planning_push).
+    'push-ltl-plan-notifications': {
+        'task': 'apps.planning_push.tasks.push_new_notifications',
+        'schedule': 30.0,
     },
 }
 
@@ -660,6 +668,9 @@ UNFOLD = {
                     {'title': _('Connexions à l\'app'), 'icon': 'devices',
                      'link': reverse_lazy('admin:planning_devicetoken_changelist'),
                      'permission': lambda r: r.user.has_perm('planning.view_devicetoken')},
+                    {'title': _('Notifications push de l\'app'), 'icon': 'notifications',
+                     'link': reverse_lazy('admin:planning_push_planpushsubscription_changelist'),
+                     'permission': lambda r: r.user.has_perm('planning_push.view_planpushsubscription')},
                     {'title': _('Réglages des rappels'), 'icon': 'alarm',
                      'link': reverse_lazy('admin:planning_remindersettings_changelist'),
                      'permission': lambda r: r.user.has_perm('planning.view_remindersettings')},

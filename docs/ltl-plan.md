@@ -19,6 +19,20 @@ LTL Plan est l'app de planning de l'équipe LTL TV (iPhone, Android, Mac, Window
 - **Django 5.0 et Unfold 0.42**, ceux du site : le serveur de référence vise Django 5.2 et Unfold 0.110. Seule différence visible : dans « Membres et droits », les champs « Sur mesure » sont toujours affichés.
 - **Fuseau horaire** : le site est en `Africa/Lubumbashi`, le planning compte en `Africa/Windhoek`. Les deux sont à UTC+2 toute l'année : les dates sont les mêmes.
 - **E-mails par le SMTP Hostinger du site, pas par Brevo.** Seule la fonction d'envoi de `apps/planning/emails.py` change : le contenu des e-mails est le même. Les e-mails d'événement passent par la file Celery (`apps/planning/tasks.py`), qui retente un e-mail échoué jusqu'à 5 fois en 4 h environ ; les rappels partent de la tâche horaire. Dans 4 tests de `tests.py`, le `mock` vise la file Celery au lieu du thread, sans changer ce qu'ils vérifient. Si Franck modifie `emails.py`, reporter son changement à la main.
+- **Notifications push (ajout de ltltv.com).** L'app séparée `apps/planning_push` ne touche pas au code de `planning`. Toutes les 30 secondes, une tâche Celery relève les nouvelles notifications de la cloche (`planning.Notification`) et les pousse vers les navigateurs du membre. Elle ne pousse ni l'historique (premier passage), ni une notification lue entre-temps, ni une notification de plus de 30 min. Clés VAPID : celles du site.
+
+## Notifications push : `/v1/push/…`
+
+Même jeton Bearer et mêmes erreurs que le reste de `/v1`. Sans clés VAPID : `503 push_disabled`.
+
+| Méthode | Adresse | Rôle |
+|---|---|---|
+| GET | `/v1/push/key` | `{"public_key": "…"}`, à passer à `pushManager.subscribe` (`applicationServerKey`) |
+| POST | `/v1/push/subscribe` | `{"endpoint", "keys": {"p256dh", "auth"}}` (= `subscription.toJSON()`) → `201` ou `200` `{"ok": true}` |
+| POST | `/v1/push/unsubscribe` | `{"endpoint"}` → `204`. À appeler aussi à la déconnexion |
+| POST | `/v1/push/test` | Notification d'essai vers les appareils du membre → `{"devices": n}` |
+
+Contenu reçu par le service worker (JSON) : `title` (« LTL Plan »), `body` (texte de la cloche), `url` (`/`), `tag` (`ltlplan-<id>`), `notification_id`, `event_id`, `broadcast_id`, `task_id`. Les appareils sont listés dans l'admin, « Notifications push de l'app ».
 
 ## Variables d'environnement (`backend/.env` sur le serveur)
 
