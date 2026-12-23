@@ -251,18 +251,6 @@ def _health(label: str, state: str, detail: str) -> dict:
     return {'label': label, 'state': state, 'detail': detail, 'dot': dots[state]}
 
 
-def overall(items: list[dict] | None) -> dict | None:
-    """La pastille en haut de page : le pire état du système."""
-    if items is None:
-        return None
-    states = {i['state'] for i in items}
-    if 'danger' in states:
-        return {'label': 'Un problème à régler', **_tone('danger'), 'dot': '#E23737'}
-    if 'warn' in states:
-        return {'label': 'À vérifier', **_tone('warn'), 'dot': '#E2711D'}
-    return {'label': 'Tout fonctionne', **_tone('ok'), 'dot': '#1E8F82'}
-
-
 # ---------------------------------------------------------------------------
 # Dernières notifications envoyées
 # ---------------------------------------------------------------------------
@@ -346,15 +334,13 @@ def recent_activity(request, limit: int = 6) -> list[dict]:
 def dashboard_context(request) -> dict:
     from apps.common.admin_nav import live_badges
 
-    system = health(request)
     user = request.user
     return {
         'ltl_first_name': user.first_name or _person(user),
         'ltl_today': timezone.localdate(),
         'ltl_todos': todos(request),
         'ltl_on_air': on_air_today(request),
-        'ltl_health': system,
-        'ltl_overall': overall(system),
+        'ltl_health': health(request),
         'ltl_pushes': last_pushes(request),
         'ltl_activity': recent_activity(request),
         'ltl_badges': live_badges(request),

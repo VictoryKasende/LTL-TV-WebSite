@@ -1,0 +1,9 @@
+{# Avec chaque action : un message qui disparaît seul, et les pastilles du menu à jour. #}
+<div hx-swap-oob="beforeend:#ltl-toasts">
+    <div class="ltl-toast" role="status">
+        <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>{{ message }}
+    </div>
+</div>
+{% for b in badges %}
+    <span id="{{ b.id }}" class="ltl-nav-badge" hx-swap-oob="true"{% if not b.n %} hidden{% endif %}>{{ b.n }}</span>
+{% endfor %}

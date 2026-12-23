@@ -170,3 +170,93 @@ class AdminNavigationTests(TestCase):
         html = client.get('/admin/planning/sentreminder/').content.decode()
         self.assertIn('Rappels automatiques', html)
         self.assertIn('Rappels envoyés', html)
+
+
+class QuickActionsTests(TestCase):
+    """Actions sur les lignes des listes, sans recharger (apps/common/admin_quick.py)."""
+
+    def setUp(self):
+        from django.test import Client
+        self.root = User.objects.create_superuser(username='root', email='root@ltltv.com', password='x')
+        self.client = Client()
+        self.client.force_login(self.root)
+
+    def test_article_publish_and_unpublish_from_the_list(self):
+        from apps.articles.models import Article
+        a = Article.objects.create(title='Noël', content_md='x')
+        html = self.client.get('/admin/articles/article/').content.decode()
+        self.assertIn(f'/admin/articles/article/{a.pk}/rapide/publish/', html)
+        self.assertIn('hx-confirm=', html)  # publier envoie une notification : on confirme
+
+        r = self.client.post(f'/admin/articles/article/{a.pk}/rapide/publish/')
+        self.assertEqual(r.status_code, 200)
+        a.refresh_from_db()
+        self.assertEqual(a.status, Article.Status.PUBLISHED)
+        html = r.content.decode()
+        self.assertIn(f'id="ltl-quick-article-{a.pk}"', html)
+        self.assertIn('Publié', html)
+        self.assertIn('Article publié.', html)       # message de confirmation
+        self.assertIn('id="ltl-badge-audience"', html)  # pastilles du menu à jour
+
+        self.client.post(f'/admin/articles/article/{a.pk}/rapide/unpublish/')
+        a.refresh_from_db()
+        self.assertEqual(a.status, Article.Status.DRAFT)
+
+    def test_contact_message_read_then_handled_updates_the_badge(self):
+        from apps.contacts.models import ContactMessage
+        m = ContactMessage.objects.create(name='A', email='a@x.com', message='m')
+        r = self.client.post(f'/admin/contacts/contactmessage/{m.pk}/rapide/read/')
+        m.refresh_from_db()
+        self.assertEqual(m.status, ContactMessage.Status.READ)
+        self.assertIn('id="ltl-badge-contacts" class="ltl-nav-badge" hx-swap-oob="true" hidden', r.content.decode())
+        self.client.post(f'/admin/contacts/contactmessage/{m.pk}/rapide/handled/')
+        m.refresh_from_db()
+        self.assertEqual(m.status, ContactMessage.Status.HANDLED)
+        self.assertEqual(m.handled_by, self.root)
+
+    def test_testimonial_approve_and_feature(self):
+        from apps.temoignages.models import Testimonial
+        t = Testimonial.objects.create(author_name='B', story='x')
+        self.client.post(f'/admin/temoignages/testimonial/{t.pk}/rapide/approve/')
+        self.client.post(f'/admin/temoignages/testimonial/{t.pk}/rapide/feature/')
+        t.refresh_from_db()
+        self.assertEqual(t.status, Testimonial.Status.APPROVED)
+        self.assertTrue(t.is_featured)
+        r = self.client.post(f'/admin/temoignages/testimonial/{t.pk}/rapide/unfeature/')
+        self.assertIn('aria-checked="false"', r.content.decode())
+
+    def test_action_is_written_to_the_admin_history(self):
+        from django.contrib.admin.models import LogEntry
+        from apps.contacts.models import ContactMessage
+        m = ContactMessage.objects.create(name='A', email='a@x.com', message='m')
+        self.client.post(f'/admin/contacts/contactmessage/{m.pk}/rapide/handled/')
+        self.assertTrue(LogEntry.objects.filter(object_id=str(m.pk), change_message='Message traité.').exists())
+
+    def test_unavailable_action_get_and_missing_rights_are_refused(self):
+        from django.contrib.auth.models import Permission
+        from django.test import Client
+        from apps.contacts.models import ContactMessage
+        m = ContactMessage.objects.create(name='A', email='a@x.com', message='m', status='handled')
+        url = f'/admin/contacts/contactmessage/{m.pk}/rapide/'
+        self.assertEqual(self.client.post(url + 'read/').status_code, 400)   # déjà traité
+        self.assertEqual(self.client.get(url + 'handled/').status_code, 405)  # POST seulement
+
+        viewer = User.objects.create_user(username='v', email='v@x.com', password='x', is_staff=True)
+        viewer.user_permissions.add(Permission.objects.get(codename='view_contactmessage'))
+        other = Client()
+        other.force_login(viewer)
+        m.status = 'new'
+        m.save(update_fields=['status'])
+        self.assertEqual(other.post(url + 'read/').status_code, 403)
+        m.refresh_from_db()
+        self.assertEqual(m.status, 'new')
+
+    def test_csrf_token_is_required(self):
+        from django.test import Client
+        from apps.contacts.models import ContactMessage
+        m = ContactMessage.objects.create(name='A', email='a@x.com', message='m')
+        strict = Client(enforce_csrf_checks=True)
+        strict.force_login(self.root)
+        self.assertEqual(strict.post(f'/admin/contacts/contactmessage/{m.pk}/rapide/read/').status_code, 403)
+        html = strict.get('/admin/contacts/contactmessage/').content.decode()
+        self.assertIn('id="ltl-csrf"', html)

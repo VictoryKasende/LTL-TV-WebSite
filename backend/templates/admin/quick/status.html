@@ -1,0 +1,16 @@
+{# Cellule « Statut » d'une liste : pastille + actions sans rechargement (apps/common/admin_quick.py). #}
+<div id="{{ cell_id }}" class="ltl-quick">
+    <span class="ltl-chip ltl-chip-sm" style="background: {{ bg }}; color: {{ ink }}">{{ label }}</span>
+    {% if actions %}<span class="ltl-quick-actions">{% endif %}
+    {% for a in actions %}
+        <button type="button"
+                class="ltl-quick-btn{% if a.primary %} is-primary{% endif %}"
+                hx-post="{{ a.url }}"
+                hx-target="#{{ cell_id }}"
+                hx-swap="outerHTML"
+                {% if a.confirm %}hx-confirm="{{ a.confirm }}"{% endif %}>
+            {% if a.icon %}<span class="material-symbols-outlined" aria-hidden="true">{{ a.icon }}</span>{% endif %}{{ a.label }}
+        </button>
+    {% endfor %}
+    {% if actions %}</span>{% endif %}
+</div>

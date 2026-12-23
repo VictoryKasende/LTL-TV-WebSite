@@ -7,11 +7,6 @@
         <h1 class="ltl-dash-hello">Bonjour {{ ltl_first_name }}</h1>
     </div>
     <div class="ltl-dash-head-actions">
-        {% if ltl_overall %}
-            <span class="ltl-chip" style="background: {{ ltl_overall.bg }}; color: {{ ltl_overall.ink }}">
-                <span class="ltl-dot" style="background: {{ ltl_overall.dot }}" aria-hidden="true"></span>{{ ltl_overall.label }}
-            </span>
-        {% endif %}
         <a href="/" class="ltl-btn-ghost" target="_blank" rel="noopener">Voir le site</a>
     </div>
 </header>

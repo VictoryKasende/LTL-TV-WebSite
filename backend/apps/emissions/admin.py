@@ -14,6 +14,8 @@ from apps.common.admin import (
 )
 from apps.common.permissions import is_full_site_admin
 
+from apps.common.admin_quick import PublishQuickActionsMixin
+
 from .forms import EpisodeAdminForm
 from .models import Category, Episode, EpisodeComment, Series, Show
 
@@ -100,17 +102,18 @@ class SeriesAdmin(HiddenFieldsAdminMixin, SeoFieldsetAdminMixin, PublishAdminMix
 
 
 @admin.register(Episode)
-class EpisodeAdmin(HiddenFieldsAdminMixin, SeoFieldsetAdminMixin, PublishAdminMixin, HistoryAdmin):
+class EpisodeAdmin(PublishQuickActionsMixin, HiddenFieldsAdminMixin, SeoFieldsetAdminMixin, PublishAdminMixin, HistoryAdmin):
+    publish_noun = 'Épisode'
     # Non-Admin: 'slug' (auto-generated), 'youtube_id' (auto-derived from
     # the URL) and 'guests' (secondary to `speaker`) are hidden — the main
     # `speaker` field covers routine episode entry.
     form = EpisodeAdminForm
     admin_only_fields = ('slug', 'youtube_id', 'guests')
     admin_only_autocomplete_fields = ('show',)
+    # Statut et mise en avant se changent en un clic, sans recharger (admin_quick).
     list_display = ('title', 'show', 'series', 'speaker', 'aired_at',
-                    'status', 'is_featured', 'view_count', 'like_count', 'thumb_preview')
+                    'quick_status_column', 'quick_featured', 'view_count', 'like_count', 'thumb_preview')
     list_filter = ('show', 'series', 'status', 'is_featured', 'categories', 'aired_at')
-    list_editable = ('is_featured',)
     search_fields = ('title', 'subtitle', 'excerpt', 'description', 'speaker')
     prepopulated_fields = {'slug': ('title',)}
     autocomplete_fields = ('show', 'series')

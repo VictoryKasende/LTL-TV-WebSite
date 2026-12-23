@@ -3,6 +3,8 @@
 {# Menu de gauche de l'administration LTL TV : remplace celui d'Unfold. #}
 {# La structure (espaces, pages, onglets) est dans apps/common/admin_nav.py. #}
 <div class="relative min-w-sidebar transition-width w-sidebar z-30">
+    {# Jeton CSRF pour les actions faites sans recharger (lu par static/admin/ltl-admin.js). #}
+    <input type="hidden" id="ltl-csrf" value="{{ csrf_token }}">
     <nav id="nav-sidebar" class="ltl-nav bottom-0 fixed max-h-screen top-0 transition-width w-sidebar" aria-label="Menu principal">
         <div class="ltl-nav-inner">
             <a href="{% url 'admin:index' %}" class="ltl-nav-logo">

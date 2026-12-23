@@ -14,6 +14,8 @@ from apps.common.admin import (
 )
 from apps.common.permissions import is_full_site_admin
 
+from apps.common.admin_quick import PublishQuickActionsMixin
+
 from .models import Article, Category
 
 
@@ -57,14 +59,14 @@ class CategoryAdmin(HiddenFieldsAdminMixin, SeoFieldsetAdminMixin, BaseAdmin):
 
 
 @admin.register(Article)
-class ArticleAdmin(HiddenFieldsAdminMixin, SeoFieldsetAdminMixin, PublishAdminMixin, HistoryAdmin):
+class ArticleAdmin(PublishQuickActionsMixin, HiddenFieldsAdminMixin, SeoFieldsetAdminMixin, PublishAdminMixin, HistoryAdmin):
+    publish_noun = 'Article'
     admin_only_fields = ('slug',)
     list_display = (
-        'title', 'status', 'is_featured', 'category', 'author_display',
+        'title', 'quick_status_column', 'quick_featured', 'category', 'author_display',
         'reading_time_minutes', 'view_count', 'like_count', 'published_at', 'cover_preview',
     )
     list_filter = ('status', 'is_featured', 'category', 'author', 'no_index')
-    list_editable = ('is_featured',)
     search_fields = ('title', 'subtitle', 'excerpt', 'content_md',
                      'author__username', 'author__email', 'author_name')
     prepopulated_fields = {'slug': ('title',)}

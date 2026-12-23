@@ -7,17 +7,39 @@ from django.utils.html import format_html
 
 from apps.common.admin import AuditFieldsetAdminMixin, HistoryAdmin
 
+from apps.common.admin_quick import QuickAction, QuickActionsMixin
+
 from .models import Testimonial
 
 
 @admin.register(Testimonial)
-class TestimonialAdmin(AuditFieldsetAdminMixin, HistoryAdmin):
+class TestimonialAdmin(QuickActionsMixin, AuditFieldsetAdminMixin, HistoryAdmin):
+    # --- Actions sur la ligne, sans recharger (apps/common/admin_quick.py) ---
+    def get_quick_actions(self, obj):
+        S = Testimonial.Status
+        if obj.status == S.PENDING:
+            return [QuickAction('approve', 'Approuver', icon='check', primary=True),
+                    QuickAction('reject', 'Refuser', icon='close')]
+        if obj.status == S.APPROVED:
+            return [QuickAction('archive', 'Archiver', icon='inventory_2',
+                                confirm='Retirer ce témoignage du site ?')]
+        return [QuickAction('approve', 'Approuver', icon='check')]
+
+    def run_quick_action(self, request, obj, key):
+        getattr(obj, key)(by=request.user)
+        return {'approve': 'Témoignage approuvé.', 'reject': 'Témoignage refusé.',
+                'archive': 'Témoignage archivé.'}[key]
+
+    def quick_status(self, obj):
+        S = Testimonial.Status
+        tones = {S.PENDING: 'warn', S.APPROVED: 'ok', S.REJECTED: 'danger', S.ARCHIVED: 'neutral'}
+        return obj.get_status_display(), tones.get(obj.status, 'neutral')
+
     list_display = (
-        'author_name', 'status_badge', 'country', 'city',
-        'is_featured', 'created_at', 'photo_thumb',
+        'author_name', 'quick_status_column', 'country', 'city',
+        'quick_featured', 'created_at', 'photo_thumb',
     )
     list_filter = ('status', 'is_featured', 'country', 'is_photo_public')
-    list_editable = ('is_featured',)
     search_fields = (
         'author_name', 'author_email', 'author_phone',
         'country', 'city', 'title', 'story',

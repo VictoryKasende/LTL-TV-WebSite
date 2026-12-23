@@ -202,7 +202,6 @@ class AdminHomeTests(TestCase):
         self.assertEqual(queue()['state'], 'ok')
         cache.set(home.HEARTBEAT_KEY, timezone.now() - timedelta(minutes=10), None)
         self.assertEqual(queue()['state'], 'danger')
-        self.assertEqual(home.overall(home.health(request))['label'], 'Un problème à régler')
 
     def test_campaign_sweep_writes_the_heartbeat(self):
         from django.core.cache import cache

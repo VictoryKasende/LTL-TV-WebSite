@@ -13,6 +13,8 @@ from apps.common.admin import (
 )
 from apps.common.permissions import is_full_site_admin
 
+from apps.common.admin_quick import QuickAction, QuickActionsMixin
+
 from .models import ContactMessage, ContactReply
 
 
@@ -24,13 +26,36 @@ class ContactReplyInline(BaseStackedInline):
 
 
 @admin.register(ContactMessage)
-class ContactMessageAdmin(HiddenFieldsAdminMixin, AuditFieldsetAdminMixin, HistoryAdmin):
+class ContactMessageAdmin(QuickActionsMixin, HiddenFieldsAdminMixin, AuditFieldsetAdminMixin, HistoryAdmin):
+    # --- Actions sur la ligne, sans recharger (apps/common/admin_quick.py) ---
+    def get_quick_actions(self, obj):
+        S = ContactMessage.Status
+        if obj.status == S.NEW:
+            return [QuickAction('read', 'Lu', icon='drafts'),
+                    QuickAction('handled', 'Traité', icon='task_alt', primary=True)]
+        if obj.status in (S.READ, S.IN_PROGRESS):
+            return [QuickAction('handled', 'Traité', icon='task_alt', primary=True)]
+        return []
+
+    def run_quick_action(self, request, obj, key):
+        if key == 'read':
+            obj.mark_read(by=request.user)
+            return 'Message marqué comme lu.'
+        obj.mark_handled(by=request.user)
+        return 'Message traité.'
+
+    def quick_status(self, obj):
+        S = ContactMessage.Status
+        tones = {S.NEW: 'warn', S.READ: 'info', S.IN_PROGRESS: 'info',
+                 S.HANDLED: 'ok', S.ARCHIVED: 'neutral', S.SPAM: 'danger'}
+        return obj.get_status_display(), tones.get(obj.status, 'neutral')
+
     # "Assigné à" reste une décision d'Admin — le groupe Témoignages &
     # contact traite les messages mais n'attribue pas qui s'en occupe.
     admin_only_fields = ('assigned_to',)
     inlines = [ContactReplyInline]
     list_display = (
-        'name', 'email', 'category', 'priority_badge', 'status_badge',
+        'name', 'email', 'category', 'priority_badge', 'quick_status_column',
         'assigned_to', 'created_at',
     )
     list_filter = ('status', 'priority', 'category', 'assigned_to')
