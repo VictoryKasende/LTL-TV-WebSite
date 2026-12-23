@@ -263,3 +263,28 @@ class QuickActionsTests(TestCase):
         self.assertEqual(strict.post(f'/admin/contacts/contactmessage/{m.pk}/rapide/read/').status_code, 403)
         html = strict.get('/admin/contacts/contactmessage/').content.decode()
         self.assertIn('id="ltl-csrf"', html)
+
+
+class AdminLoginPageTests(TestCase):
+    """La page de connexion de l'admin, en français et claire en cas d'erreur."""
+
+    def test_login_page_is_in_french(self):
+        from django.test import Client
+        html = Client().get('/admin/login/').content.decode()
+        for text in ('Connexion', 'Adresse e-mail', 'Mot de passe', 'Se connecter', 'Retour au site'):
+            self.assertIn(text, html)
+        self.assertNotIn('Welcome back', html)
+
+    def test_wrong_credentials_show_a_simple_message_and_keep_the_email(self):
+        from django.test import Client
+        User.objects.create_user(username='staff', email='staff@ltltv.com', password='bon-mot-de-passe', is_staff=True)
+        r = Client().post('/admin/login/', {'username': 'staff@ltltv.com', 'password': 'faux'})
+        html = r.content.decode().replace('&#x27;', "'")
+        self.assertIn('Adresse e-mail ou mot de passe incorrect', html)
+        self.assertIn('value="staff@ltltv.com"', html)
+
+    def test_right_credentials_open_the_admin(self):
+        from django.test import Client
+        User.objects.create_user(username='staff2', email='staff2@ltltv.com', password='bon-mot-de-passe', is_staff=True)
+        r = Client().post('/admin/login/?next=/admin/', {'username': 'staff2@ltltv.com', 'password': 'bon-mot-de-passe'})
+        self.assertEqual(r.status_code, 302)

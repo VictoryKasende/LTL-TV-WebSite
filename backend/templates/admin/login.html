@@ -2,101 +2,135 @@
 
 {% load i18n static %}
 
+{# Page de connexion de l'administration LTL TV (styles : static/admin/ltl-admin.css). #}
+
 {% block extrastyle %}
     {{ block.super }}
     {{ form.media }}
 {% endblock %}
 
-{% block bodyclass %}{{ block.super }}bg-gray-50 login dark:bg-gray-900{% endblock %}
+{% block bodyclass %}{{ block.super }}login{% endblock %}
 
 {% block usertools %}{% endblock %}
-
 {% block nav-global %}{% endblock %}
-
 {% block nav-sidebar %}{% endblock %}
-
 {% block content_title %}{% endblock %}
-
 {% block breadcrumbs %}{% endblock %}
 
-{% block title %}
-    {{ title }} | {{ site_title }}
-{% endblock %}
+{% block title %}Connexion | {{ site_title }}{% endblock %}
 
 {% block base %}
-    <div class="flex min-h-screen">
-        <div class="flex flex-grow items-center justify-center mx-auto px-4 relative">
-            <div class="w-full sm:w-96">
-                <img src="{% static 'logo-ltl-blue.svg' %}" alt="LTL TV" class="h-10 w-auto mb-8 block dark:hidden">
-                <img src="{% static 'logo-ltl-white.svg' %}" alt="LTL TV" class="h-10 w-auto mb-8 hidden dark:block">
+<div class="ltl-login">
+    <aside class="ltl-login-brand" aria-hidden="true">
+        <img src="{% static 'logo-ltl-white.svg' %}" alt="" class="ltl-login-brand-logo" width="59" height="25">
+        <div class="ltl-login-brand-body">
+            <p class="ltl-login-brand-kicker">Administration</p>
+            <p class="ltl-login-brand-title">Tout LTL TV au même endroit</p>
+            <ul class="ltl-login-brand-list">
+                <li><span class="material-symbols-outlined">smart_display</span>Émissions, épisodes et articles</li>
+                <li><span class="material-symbols-outlined">calendar_month</span>Le planning de LTL Plan</li>
+                <li><span class="material-symbols-outlined">campaign</span>Notifications, messages et témoignages</li>
+            </ul>
+        </div>
+        <p class="ltl-login-brand-foot">© LTL TV</p>
+    </aside>
 
-                <h1 class="font-semibold mb-10">
-                    <span class="block text-font-important-light dark:text-font-important-dark">{% trans 'Welcome back to' %}</span>
-                    <span class="block text-primary-600 text-xl dark:text-primary-500">{{ site_title }}</span>
-                </h1>
-
-                {% include "unfold/helpers/messages.html" %}
-
-                {% include "unfold/helpers/messages/errornote.html" with errors=form.errors %}
-
-                {% include "unfold/helpers/messages/error.html" with errors=form.non_field_errors %}
-
-                {% if user.is_authenticated %}
-                    {% blocktranslate trimmed asvar message %}
-                        You are authenticated as {{ username }}, but are not authorized to
-                        access this page. Would you like to login to a different account?
-                    {% endblocktranslate %}
-
-                    {% include "unfold/helpers/messages/error.html" with error=message %}
-                {% endif %}
-
-                {% block login_before %}{% endblock %}
-
-                <form action="{{ app_path }}" method="post" id="login-form">
-                    {% csrf_token %}
-
-                    {% include "unfold/helpers/field.html" with field=form.username %}
-
-                    {% include "unfold/helpers/field.html" with field=form.password %}
-
-                    {% url 'admin_password_reset' as password_reset_url %}
-
-                    <div class="submit-row">
-                        <button type="submit" class="bg-primary-600 border border-transparent flex flex-row font-semibold group items-center justify-center py-2 rounded-md text-sm text-white w-full">
-                            {% translate 'Log in' %}
-
-                            <i class="material-symbols-outlined ml-2 relative right-0 text-lg transition-all group-hover:-right-1">arrow_forward</i>
-                        </button>
-                    </div>
-
-                    {% if password_reset_url %}
-                        <div class="password-reset-link">
-                            <a href="{{ password_reset_url }}" class="border font-medium hidden mt-4 px-3 py-2 rounded-md text-center text-sm text-gray-500 transition-all w-full hover:bg-gray-50 lg:block lg:w-auto dark:border-gray-700 dark:text-font-default-dark dark:hover:text-gray-200 dark:hover:bg-gray-900">
-                                {% translate 'Forgotten your password or username?' %}
-                            </a>
-                        </div>
-                    {% endif %}
-                </form>
-
-                {% block login_after %}{% endblock %}
-            </div>
-
-            <div class="absolute flex flex-row items-center justify-between left-0 m-4 right-0 top-0">
-                {% if site_url %}
-                    <a href="{{ site_url }}" class="flex font-medium items-center text-sm text-primary-600 dark:text-primary-500">
-                        <span class="material-symbols-outlined mr-2">arrow_back</span> {% trans 'Return to site' %}
-                    </a>
-                {% endif %}
-
-                {% if not theme %}
-                    {% include "unfold/helpers/theme_switch.html" %}
-                {% endif %}
-            </div>
+    <main class="ltl-login-main">
+        <div class="ltl-login-top">
+            {% if site_url %}
+                <a href="{{ site_url }}" class="ltl-login-back">
+                    <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>Retour au site
+                </a>
+            {% else %}<span></span>{% endif %}
+            {% if not theme %}
+                {% include "unfold/helpers/theme_switch.html" %}
+            {% endif %}
         </div>
 
-        {% if image %}
-            <div class="bg-cover flex-grow hidden max-w-3xl xl:max-w-4xl xl:block" style="background-image: url('{{ image }}')">
-            </div>
-        {% endif %}
-    </div>
+        <div class="ltl-login-card">
+            <img src="{% static 'logo-ltl-blue.svg' %}" alt="LTL TV" class="ltl-login-logo ltl-only-light" width="59" height="25">
+            <img src="{% static 'logo-ltl-white.svg' %}" alt="LTL TV" class="ltl-login-logo ltl-only-dark" width="59" height="25">
+
+            <h1 class="ltl-login-title">Connexion</h1>
+            <p class="ltl-login-lead">Connectez-vous avec l'adresse e-mail de votre compte LTL TV.</p>
+
+            {% include "unfold/helpers/messages.html" %}
+
+            {% if user.is_authenticated %}
+                <p class="ltl-login-alert" role="alert">
+                    Vous êtes connecté en tant que {{ username }}, mais ce compte n'a pas accès à cette page.
+                    Connectez-vous avec un autre compte.
+                </p>
+            {% endif %}
+
+            {% if form.non_field_errors %}
+                <div class="ltl-login-alert" role="alert">
+                    {% for error in form.non_field_errors.as_data %}
+                        {% if error.code == 'invalid_login' %}
+                            <p>Adresse e-mail ou mot de passe incorrect. Vérifiez-les et réessayez.</p>
+                        {% else %}
+                            {% for message in error.messages %}<p>{{ message }}</p>{% endfor %}
+                        {% endif %}
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            {% block login_before %}{% endblock %}
+
+            <form action="{{ app_path }}" method="post" id="login-form" class="ltl-login-form" novalidate>
+                {% csrf_token %}
+
+                <div class="ltl-login-field">
+                    <label for="{{ form.username.id_for_label }}">Adresse e-mail</label>
+                    <input type="email"
+                           name="{{ form.username.html_name }}"
+                           id="{{ form.username.id_for_label }}"
+                           value="{{ form.username.value|default_if_none:'' }}"
+                           autocomplete="username"
+                           autocapitalize="none"
+                           maxlength="254"
+                           required
+                           {% if not form.username.value %}autofocus{% endif %}
+                           {% if form.username.errors %}aria-invalid="true" aria-describedby="username-error"{% endif %}>
+                    {% if form.username.errors %}<p class="ltl-login-error" id="username-error">{{ form.username.errors.0 }}</p>{% endif %}
+                </div>
+
+                <div class="ltl-login-field" x-data="{ show: false }">
+                    <label for="{{ form.password.id_for_label }}">Mot de passe</label>
+                    <div class="ltl-login-password">
+                        <input x-bind:type="show ? 'text' : 'password'"
+                               type="password"
+                               name="{{ form.password.html_name }}"
+                               id="{{ form.password.id_for_label }}"
+                               autocomplete="current-password"
+                               required
+                               {% if form.username.value %}autofocus{% endif %}
+                               {% if form.password.errors %}aria-invalid="true" aria-describedby="password-error"{% endif %}>
+                        <button type="button" class="ltl-login-eye"
+                                x-on:click="show = !show"
+                                x-bind:aria-label="show ? 'Masquer le mot de passe' : 'Afficher le mot de passe'"
+                                aria-label="Afficher le mot de passe">
+                            <span class="material-symbols-outlined" aria-hidden="true" x-text="show ? 'visibility_off' : 'visibility'">visibility</span>
+                        </button>
+                    </div>
+                    {% if form.password.errors %}<p class="ltl-login-error" id="password-error">{{ form.password.errors.0 }}</p>{% endif %}
+                </div>
+
+                <button type="submit" class="ltl-login-submit">
+                    Se connecter
+                    <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+                </button>
+            </form>
+
+            {% url 'admin_password_reset' as password_reset_url %}
+            {% if password_reset_url %}
+                <a href="{{ password_reset_url }}" class="ltl-login-help-link">Mot de passe oublié ?</a>
+            {% else %}
+                <p class="ltl-login-help">Mot de passe oublié ? Demandez à un administrateur de LTL TV de le réinitialiser.</p>
+            {% endif %}
+
+            {% block login_after %}{% endblock %}
+        </div>
+    </main>
+</div>
 {% endblock %}
