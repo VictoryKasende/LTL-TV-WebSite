@@ -690,11 +690,11 @@ button.ltl-btn-save:hover { background: #2D40D0; }
 }
 
 .ltl-form { counter-reset: ltl-section; }
-.ltl-form-page fieldset.ltl-section {
+.ltl-form-page fieldset.ltl-section, .ltl-form-page details.ltl-section {
   margin: 0 0 20px; padding: 22px 24px 8px; border: 1px solid #E4E4E8; border-radius: 14px; background: #fff;
   scroll-margin-top: 70px;
 }
-.dark .ltl-form-page fieldset.ltl-section { background: #242428; border-color: #3D3E49; }
+.dark .ltl-form-page fieldset.ltl-section, .dark .ltl-form-page details.ltl-section { background: #242428; border-color: #3D3E49; }
 .ltl-section-title {
   counter-increment: ltl-section; display: flex; align-items: center; gap: 10px;
   margin: 0 0 18px; font-size: 17px; font-weight: 700; color: #212870;
@@ -727,7 +727,8 @@ button.ltl-btn-save:hover { background: #2D40D0; }
 .ltl-form-page .ltl-form .errors input, .ltl-form-page .ltl-form .errors select, .ltl-form-page .ltl-form .errors textarea { border-color: #E23737; }
 .ltl-form-page .ltl-form .errorlist { margin: 6px 0 0; padding: 0; list-style: none; color: #A12020; font-size: 13px; font-weight: 700; }
 .ltl-form-page .ltl-form .form-row .leading-relaxed.text-xs { font-size: 13px; color: #707070; }
-.ltl-form-page .ltl-form input[type=checkbox] { width: 18px; height: 18px; accent-color: #3D53EA; }
+/* Cases à cocher simples seulement : les interrupteurs d'Unfold (appearance-none) gardent leur forme. */
+.ltl-form-page .ltl-form input[type=checkbox]:not(.appearance-none) { width: 18px; height: 18px; accent-color: #3D53EA; }
 
 /* Lignes liées (tâches, images…) */
 .ltl-inline-card { margin: 0 0 20px; padding: 18px 20px; border: 1px solid #E4E4E8; border-radius: 14px; background: #fff; scroll-margin-top: 70px; }
@@ -784,3 +785,63 @@ button.ltl-savebar-primary .material-symbols-outlined { font-size: 20px; }
 .ltl-figure-label { grid-area: label; margin-top: 6px; }
 .ltl-figure-delta { grid-area: delta; }
 .ltl-chart-empty { margin: 0 0 8px; font-size: 13px; color: #707070; }
+
+/* ------------------------------------------------------ Police de LTL TV */
+/* Le site utilise Arial pour le texte et Anton pour les grands titres :      */
+/* l'admin aussi (Unfold met Inter par défaut).                                */
+html body.font-sans, html body .font-sans, html body input, html body select, html body textarea, html body button {
+  font-family: Arial, Helvetica, sans-serif;
+}
+html body .material-symbols-outlined { font-family: 'Material Symbols Outlined'; }
+
+/* ------------------------------------------------ Interrupteurs des fiches */
+.ltl-form-page .ltl-form input[type=checkbox].appearance-none {
+  width: 44px !important; min-width: 44px !important; height: 24px !important; border-radius: 12px !important;
+  background-color: #D4D4D8; cursor: pointer; transition: background-color .15s;
+}
+.ltl-form-page .ltl-form input[type=checkbox].appearance-none::after {
+  width: 18px !important; height: 18px !important; top: 3px !important; left: 3px !important;
+  background: #fff !important; transition: left .15s;
+}
+.ltl-form-page .ltl-form input[type=checkbox].appearance-none:checked { background-color: #1E8F82; }
+.ltl-form-page .ltl-form input[type=checkbox].appearance-none:checked::after { left: 23px !important; }
+.ltl-form-page .ltl-form input[type=checkbox].appearance-none:focus-visible { outline: 2px solid #3D53EA; outline-offset: 2px; }
+
+/* ------------------------------------------- Sections repliables (référencement) */
+.ltl-form-page details.ltl-section-collapsible { padding-bottom: 0; }
+.ltl-form-page details.ltl-section-collapsible[open] { padding-bottom: 8px; }
+details.ltl-section-collapsible > summary { list-style: none; cursor: pointer; margin-bottom: 20px; flex-wrap: wrap; }
+details.ltl-section-collapsible > summary::-webkit-details-marker { display: none; }
+details.ltl-section-collapsible:not([open]) > summary { margin-bottom: 22px; }
+.ltl-section-name { flex: 0 1 auto; }
+.ltl-section-hint { font-size: 12px; font-weight: 600; color: #707070; }
+details.ltl-section-collapsible[open] .ltl-section-hint { display: none; }
+.material-symbols-outlined.ltl-section-chevron { margin-left: auto; color: #707070; transition: transform .15s; }
+details.ltl-section-collapsible[open] .ltl-section-chevron { transform: rotate(180deg); }
+details.ltl-section-collapsible > summary:focus-visible { outline: 2px solid #3D53EA; outline-offset: 4px; border-radius: 6px; }
+
+/* ------------------------------------------------------------- Téléphone */
+@media (max-width: 767px) {
+  .ltl-dash-hello { font-size: 34px; }
+  .ltl-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .ltl-figure { padding: 12px; }
+  .ltl-figure-value { font-size: 24px; }
+  .ltl-todo-grid { grid-template-columns: 1fr; }
+  .ltl-panel-head { flex-wrap: wrap; }
+  .ltl-rank-views { font-size: 12px; }
+  .ltl-list-head { align-items: stretch; }
+  a.ltl-btn-add { justify-content: center; }
+  .ltl-filter { flex: 1 1 140px; min-width: 0; }
+  #ltl-list .ltl-filter select { max-width: none; width: 100%; }
+  .ltl-bulkbar { flex-direction: column; align-items: stretch; }
+  .ltl-bulkbar-count { margin-right: 0; }
+  #ltl-list select.ltl-bulkbar-select { max-width: none; width: 100%; }
+  .ltl-pagination { justify-content: center; }
+  button.ltl-btn-save { margin-left: 0; width: 100%; justify-content: center; }
+  .ltl-form-title { font-size: 24px; }
+  .ltl-form-page fieldset.ltl-section, .ltl-form-page details.ltl-section { padding: 16px 14px 4px; }
+  .ltl-savebar-inner { padding: 10px 14px; }
+  a.ltl-savebar-delete { order: 3; }
+  .ltl-login-main { padding: 16px 18px 32px; }
+  .ltl-login-title { font-size: 36px; }
+}

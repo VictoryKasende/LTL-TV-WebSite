@@ -23,6 +23,11 @@ Chaque admin décrit ses actions :
 
 La mise en avant (``is_featured``) a son propre interrupteur instantané :
 ajouter ``quick_featured`` dans ``list_display``.
+
+N'importe quel champ oui/non (Actif, Inscriptions ouvertes…) devient un
+interrupteur instantané : le nommer dans ``quick_toggles`` et mettre
+``'quick_toggle__<champ>'`` dans ``list_display``. ``quick_toggle_confirm``
+peut demander une confirmation avant de le couper (comptes).
 """
 from __future__ import annotations
 
@@ -53,8 +58,51 @@ class QuickAction:
     confirm: str = ''
 
 
+TOGGLE_PREFIX = 'toggle-'
+TOGGLE_COLUMN = 'quick_toggle__'
+
+
 class QuickActionsMixin:
     quick_status_label = 'Statut'
+    quick_toggles: tuple[str, ...] = ()
+    # {champ: message de confirmation avant de le désactiver}
+    quick_toggle_confirm: dict[str, str] = {}
+
+    def __getattr__(self, name):
+        # Colonnes 'quick_toggle__<champ>' de list_display, créées à la demande.
+        if name.startswith(TOGGLE_COLUMN):
+            field = name[len(TOGGLE_COLUMN):]
+            if field in type(self).quick_toggles:
+                return self._toggle_column(field)
+        raise AttributeError(name)
+
+    def _toggle_column(self, field: str):
+        from django.utils.safestring import mark_safe
+
+        def column(obj):
+            return mark_safe(self.quick_toggle_cell(obj, field))
+
+        model_field = self.model._meta.get_field(field)
+        column.short_description = str(model_field.verbose_name).capitalize()
+        column.admin_order_field = field
+        return column
+
+    def quick_toggle_cell(self, obj, field: str) -> str:
+        opts = self.model._meta
+        on = bool(getattr(obj, field))
+        label = str(opts.get_field(field).verbose_name).capitalize()
+        confirm = self.quick_toggle_confirm.get(field, '') if on else ''
+        return render_to_string('admin/quick/featured.html', {
+            'cell_id': f'ltl-tgl-{opts.model_name}-{field}-{obj.pk}',
+            'on': on,
+            'label': label,
+            'confirm': confirm,
+            'url': self._quick_url(obj, f'{TOGGLE_PREFIX}{field}'),
+        })
+
+    def quick_toggle_refusal(self, request, obj, field: str) -> str | None:
+        """Raison de refuser l'interrupteur (None : autorisé)."""
+        return None
 
     # --- À définir dans chaque admin ----------------------------------
     def get_quick_actions(self, obj) -> list[QuickAction]:
@@ -88,7 +136,17 @@ class QuickActionsMixin:
         if not self.has_change_permission(request, obj):
             raise PermissionDenied
 
-        if key in (FEATURE_ON, FEATURE_OFF) and hasattr(obj, 'is_featured'):
+        if key.startswith(TOGGLE_PREFIX) and key[len(TOGGLE_PREFIX):] in self.quick_toggles:
+            field = key[len(TOGGLE_PREFIX):]
+            refusal = self.quick_toggle_refusal(request, obj, field)
+            if refusal:
+                return HttpResponse(refusal, status=400)
+            setattr(obj, field, not getattr(obj, field))
+            obj.save(update_fields=[field])
+            label = str(self.model._meta.get_field(field).verbose_name).capitalize()
+            message = f'{label} : {"oui" if getattr(obj, field) else "non"}.'
+            cell = self.quick_toggle_cell(obj, field)
+        elif key in (FEATURE_ON, FEATURE_OFF) and hasattr(obj, 'is_featured'):
             obj.is_featured = key == FEATURE_ON
             obj.save(update_fields=['is_featured'])
             message = 'Mis en avant.' if obj.is_featured else 'Retiré de la mise en avant.'
@@ -137,6 +195,7 @@ class QuickActionsMixin:
         return mark_safe(render_to_string('admin/quick/featured.html', {
             'cell_id': f'ltl-feat-{opts.model_name}-{obj.pk}',
             'on': on,
+            'label': 'Mis en avant',
             'url': self._quick_url(obj, FEATURE_OFF if on else FEATURE_ON),
         }))
 
@@ -180,3 +239,22 @@ class PublishQuickActionsMixin(QuickActionsMixin):
         if obj.status == status.ARCHIVED:
             return 'Archivé', 'neutral'
         return 'Brouillon', 'warn'
+
+
+# ---------------------------------------------------------------------------
+# Comptes : « Actif » en interrupteur, avec garde-fous
+# ---------------------------------------------------------------------------
+class AccountActiveToggleMixin(QuickActionsMixin):
+    """Couper un compte en un clic, après confirmation ; jamais le sien."""
+
+    quick_toggles = ('is_active',)
+    quick_toggle_confirm = {
+        'is_active': 'Ce compte ne pourra plus se connecter (site, administration et app LTL Plan).',
+    }
+
+    def quick_toggle_refusal(self, request, obj, field):
+        if field == 'is_active' and obj.pk == request.user.pk:
+            return 'Vous ne pouvez pas désactiver votre propre compte.'
+        if obj.is_superuser and not request.user.is_superuser:
+            return 'Seul un super-administrateur peut modifier ce compte.'
+        return None

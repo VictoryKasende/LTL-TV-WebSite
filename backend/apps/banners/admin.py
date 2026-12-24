@@ -8,6 +8,17 @@ from django.utils.html import format_html
 
 from apps.common.admin import BaseAdmin, BaseStackedInline, HiddenFieldsAdminMixin, HistoryAdmin
 
+from apps.common.admin_quick import QuickActionsMixin
+
+def _on_air_chip(on: bool):
+    """« Diffusion actuelle » est calculé (actif + dates) : une pastille, pas un interrupteur."""
+    from django.utils.html import format_html
+    if on:
+        return format_html('<span class="ltl-chip ltl-chip-sm" style="background:#E6F6F3;color:#14675E" '
+                           'title="Visible sur le site en ce moment">En diffusion</span>')
+    return format_html('<span class="ltl-chip ltl-chip-sm" style="background:#F1F1F3;color:#52525B" '
+                       'title="Inactif, ou en dehors des dates de diffusion">Pas en ce moment</span>')
+
 from .forms import BannerAdminForm
 from .models import Banner, BannerImage
 
@@ -77,11 +88,12 @@ class BannerImageInline(HiddenFieldsAdminMixin, BaseStackedInline):
 
 
 @admin.register(Banner)
-class BannerAdmin(HistoryAdmin):
+class BannerAdmin(QuickActionsMixin, HistoryAdmin):
+    quick_toggles = ('is_active',)
     form = BannerAdminForm
     inlines = [BannerImageInline]
     list_display = (
-        'title', 'kind', 'is_active', 'is_active_now_display',
+        'title', 'kind', 'quick_toggle__is_active', 'is_active_now_display',
         'starts_at', 'ends_at', 'order', 'images_count',
     )
     list_filter = ('kind', 'is_active')
@@ -113,9 +125,9 @@ class BannerAdmin(HistoryAdmin):
     class Media:
         js = ('banners/admin/banner_kind.js',)
 
-    @admin.display(description='Diffusion actuelle', boolean=True)
-    def is_active_now_display(self, obj: Banner) -> bool:
-        return obj.is_active_now
+    @admin.display(description='Diffusion actuelle')
+    def is_active_now_display(self, obj: Banner):
+        return _on_air_chip(obj.is_active_now)
 
     @admin.display(description='Variantes')
     def images_count(self, obj: Banner) -> int:

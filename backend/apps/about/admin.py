@@ -13,6 +13,8 @@ from django.utils.html import format_html
 from apps.common.admin import BaseAdmin, HistoryAdmin, SeoFieldsetAdminMixin
 from apps.common.permissions import is_full_site_admin
 
+from apps.common.admin_quick import QuickActionsMixin
+
 from .models import AboutPage, CoreValue, TeamMember
 
 
@@ -57,8 +59,9 @@ class CoreValueAdmin(BaseAdmin):
 
 
 @admin.register(TeamMember)
-class TeamMemberAdmin(HistoryAdmin):
-    list_display = ('full_name', 'role', 'category', 'is_active', 'order', 'photo_preview')
+class TeamMemberAdmin(QuickActionsMixin, HistoryAdmin):
+    quick_toggles = ('is_active',)
+    list_display = ('full_name', 'role', 'category', 'quick_toggle__is_active', 'order', 'photo_preview')
     list_filter = ('category', 'is_active')
     list_editable = ('order',)
     search_fields = ('full_name', 'role', 'bio', 'email')

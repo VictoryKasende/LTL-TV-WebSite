@@ -33,6 +33,8 @@ from .models import (
     TaskTemplate,
     TeamMember,
 )
+from apps.common.admin_quick import AccountActiveToggleMixin, QuickActionsMixin
+
 from .rights import is_planning_admin
 
 # Les jetons de rest_framework.authtoken ne servent à rien ici (l'app a ses
@@ -104,9 +106,10 @@ class ProgramForm(forms.ModelForm):
 
 
 @admin.register(Program)
-class ProgramAdmin(ModelAdmin):
+class ProgramAdmin(QuickActionsMixin, ModelAdmin):
+    quick_toggles = ("active",)
     form = ProgramForm
-    list_display = ["badge", "name", "rhythm_label", "channel", "monthly_theme", "active", "order"]
+    list_display = ["badge", "name", "rhythm_label", "channel", "monthly_theme", "quick_toggle__active", "order"]
     list_display_links = ["badge", "name"]
     list_editable = ["order"]
     list_filter = ["active", "rhythm"]
@@ -359,7 +362,7 @@ class TeamMemberForm(SimpleUserChangeForm):
 
 
 @admin.register(TeamMember)
-class TeamMemberAdmin(UserAdmin, ModelAdmin):
+class TeamMemberAdmin(AccountActiveToggleMixin, UserAdmin, ModelAdmin):
     """Membres de l'équipe : « Ajouter » crée un compte, « Changer le mot de passe » le réinitialise.
 
     Les comptes sont ceux du site. Cette page ne règle que ce que la personne peut faire
@@ -371,7 +374,7 @@ class TeamMemberAdmin(UserAdmin, ModelAdmin):
     form = TeamMemberForm
     add_form = SimpleUserCreationForm
     change_password_form = SimplePasswordChangeForm
-    list_display = ["email", "full_name", "access_summary", "department_names", "is_active", "last_login"]
+    list_display = ["email", "full_name", "access_summary", "department_names", "quick_toggle__is_active", "last_login"]
     ordering = ["email"]
     search_fields = ["email", "first_name", "last_name"]
     list_filter = ["is_active", "departments"]
@@ -544,10 +547,11 @@ class ReminderSettingsAdmin(ModelAdmin):
 
 
 @admin.register(ReminderRule)
-class ReminderRuleAdmin(ModelAdmin):
-    list_display = ["target", "days_before", "when", "active"]
+class ReminderRuleAdmin(QuickActionsMixin, ModelAdmin):
+    quick_toggles = ("active",)
+    list_display = ["target", "days_before", "when", "quick_toggle__active"]
     list_display_links = ["target"]
-    list_editable = ["days_before", "active"]
+    list_editable = ["days_before"]
     fields = ["target", "days_before", "active", "order"]
 
     @admin.display(description="Envoyé")

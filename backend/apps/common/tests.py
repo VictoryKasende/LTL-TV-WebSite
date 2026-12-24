@@ -400,3 +400,68 @@ class AdminChangeFormTests(TestCase):
         url = f'/admin/contacts/contactmessage/{m.pk}/change/'
         html = self.client.get(url).content.decode()
         self.assertIn('ltl-savebar', html)
+
+
+class QuickTogglesTests(TestCase):
+    """« Actif » et autres oui/non en interrupteurs instantanés dans les listes."""
+
+    def setUp(self):
+        from django.test import Client
+        self.root = User.objects.create_superuser(username='root', email='root@ltltv.com', password='x')
+        self.client = Client()
+        self.client.force_login(self.root)
+
+    def test_banner_active_switch_and_on_air_chip(self):
+        from apps.banners.models import Banner
+        b = Banner.objects.create(title='Noël', is_active=True)
+        html = self.client.get('/admin/banners/banner/').content.decode()
+        self.assertIn(f'/admin/banners/banner/{b.pk}/rapide/toggle-is_active/', html)
+        self.assertIn('role="switch"', html)
+        self.assertIn('ltl-chip', html)  # « Diffusion actuelle » : pastille, pas icône
+        r = self.client.post(f'/admin/banners/banner/{b.pk}/rapide/toggle-is_active/')
+        self.assertEqual(r.status_code, 200)
+        b.refresh_from_db()
+        self.assertFalse(b.is_active)
+        self.assertIn('aria-checked="false"', r.content.decode())
+
+    def test_unknown_field_cannot_be_toggled(self):
+        from apps.banners.models import Banner
+        b = Banner.objects.create(title='Noël')
+        r = self.client.post(f'/admin/banners/banner/{b.pk}/rapide/toggle-order/')
+        self.assertEqual(r.status_code, 400)
+
+    def test_account_switch_asks_first_and_never_disables_yourself(self):
+        other = User.objects.create_user(username='o', email='o@x.com', password='x')
+        html = self.client.get('/admin/accounts/user/').content.decode()
+        self.assertIn('data-ltl-confirm="Ce compte ne pourra plus se connecter', html)
+        r = self.client.post(f'/admin/accounts/user/{self.root.pk}/rapide/toggle-is_active/')
+        self.assertEqual(r.status_code, 400)
+        self.root.refresh_from_db()
+        self.assertTrue(self.root.is_active)
+        self.client.post(f'/admin/accounts/user/{other.pk}/rapide/toggle-is_active/')
+        other.refresh_from_db()
+        self.assertFalse(other.is_active)
+
+    def test_reminder_rule_active_switch(self):
+        from apps.planning.models import ReminderRule
+        rule = ReminderRule.objects.first() or ReminderRule.objects.create(target='speaker', days_before=7)
+        before = rule.active
+        self.client.post(f'/admin/planning/reminderrule/{rule.pk}/rapide/toggle-active/')
+        rule.refresh_from_db()
+        self.assertEqual(rule.active, not before)
+
+
+class AdminFormSectionsTests(TestCase):
+    def setUp(self):
+        from django.test import Client
+        self.root = User.objects.create_superuser(username='root', email='root@ltltv.com', password='x')
+        self.client = Client()
+        self.client.force_login(self.root)
+
+    def test_seo_section_is_folded_and_favicon_is_ltl(self):
+        from apps.articles.models import Article
+        a = Article.objects.create(title='Noël', content_md='x')
+        html = self.client.get(f'/admin/articles/article/{a.pk}/change/').content.decode()
+        self.assertIn('<details class="module ltl-section ltl-section-collapsible', html)
+        self.assertIn('Facultatif · cliquez pour ouvrir', html)
+        self.assertIn('/static/admin/favicon.svg', html)

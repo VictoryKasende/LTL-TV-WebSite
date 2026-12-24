@@ -1,6 +1,25 @@
 {% load unfold %}
-{# Une section de fiche = une carte (titre, explication, champs). #}
-<fieldset class="module ltl-section{% if fieldset.classes %} {{ fieldset.classes }}{% endif %}"{% if fieldset.name %} id="section-{{ fieldset.name|slugify }}"{% endif %} {% if stacked != 1 %}x-show="activeTab == 'general'"{% endif %}>
+{# Une section de fiche = une carte (titre, explication, champs).                    #}
+{# Les sections facultatives (classe « collapse », comme le référencement Google)    #}
+{# sont repliées : on les ouvre d'un clic ; elles s'ouvrent seules en cas d'erreur.  #}
+{% if fieldset.name and "collapse" in fieldset.classes and "tab" not in fieldset.classes %}
+<details class="module ltl-section ltl-section-collapsible {{ fieldset.classes|cut:"collapse" }}" id="section-{{ fieldset.name|slugify }}" {% if stacked != 1 %}x-show="activeTab == 'general'"{% endif %}>
+    <summary class="ltl-section-title">
+        <span class="ltl-section-name">{{ fieldset.name }}</span>
+        <span class="ltl-section-hint">Facultatif · cliquez pour ouvrir</span>
+        <span class="material-symbols-outlined ltl-section-chevron" aria-hidden="true">expand_more</span>
+    </summary>
+    {% if fieldset.description %}
+        <div class="ltl-section-description">{{ fieldset.description|safe }}</div>
+    {% endif %}
+    <div class="aligned ltl-section-body">
+        {% for line in fieldset %}
+            {% include "unfold/helpers/fieldset_row.html" %}
+        {% endfor %}
+    </div>
+</details>
+{% else %}
+<fieldset class="module ltl-section{% if fieldset.classes %} {{ fieldset.classes|cut:"collapse" }}{% endif %}"{% if fieldset.name %} id="section-{{ fieldset.name|slugify }}"{% endif %} {% if stacked != 1 %}x-show="activeTab == 'general'"{% endif %}>
     {% if fieldset.name and "tab" not in fieldset.classes %}
         <h2 class="ltl-section-title">{{ fieldset.name }}</h2>
     {% endif %}
@@ -13,3 +32,4 @@
         {% endfor %}
     </div>
 </fieldset>
+{% endif %}

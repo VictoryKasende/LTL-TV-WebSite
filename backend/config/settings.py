@@ -467,6 +467,13 @@ UNFOLD = {
     'SITE_SUBHEADER': 'Administration éditoriale',
     'SITE_URL': '/',
     'SITE_SYMBOL': 'live_tv',
+    # Icône d'onglet : la même que le site (frontend/app/icon.svg et apple-icon.png).
+    'SITE_FAVICONS': [
+        {'rel': 'icon', 'sizes': 'any', 'type': 'image/svg+xml',
+         'href': lambda request: static('admin/favicon.svg')},
+        {'rel': 'apple-touch-icon', 'sizes': '180x180', 'type': 'image/png',
+         'href': lambda request: static('admin/apple-touch-icon.png')},
+    ],
     'SITE_ICON': {
         'light': lambda request: static('logo-ltl-blue.svg'),
         'dark':  lambda request: static('logo-ltl-white.svg'),

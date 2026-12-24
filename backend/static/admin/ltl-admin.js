@@ -206,7 +206,46 @@
     }
   });
 
+  // ---------------------------------------------------------------- Menu
+  // Le menu garde sa position quand on change de page (sinon il remonte en haut
+  // et on ne voit plus où l'on a cliqué) ; la page ouverte reste visible.
+  var NAV_SCROLL_KEY = 'ltl-nav-scroll';
+  function navBox() { return document.querySelector('.ltl-nav-scroll'); }
+  function restoreNavScroll() {
+    var box = navBox();
+    if (!box) return;
+    var saved = null;
+    try { saved = window.sessionStorage.getItem(NAV_SCROLL_KEY); } catch (e) { /* stockage bloqué */ }
+    if (saved !== null) box.scrollTop = parseInt(saved, 10) || 0;
+    var active = box.querySelector('.ltl-nav-page.is-active, .ltl-nav-space.is-active');
+    if (active) {
+      var r = active.getBoundingClientRect();
+      var b = box.getBoundingClientRect();
+      if (r.top < b.top || r.bottom > b.bottom) active.scrollIntoView({ block: 'center' });
+    }
+  }
+  function saveNavScroll() {
+    var box = navBox();
+    if (!box) return;
+    try { window.sessionStorage.setItem(NAV_SCROLL_KEY, String(box.scrollTop)); } catch (e) { /* stockage bloqué */ }
+  }
+  document.addEventListener('DOMContentLoaded', function () {
+    restoreNavScroll();
+    // Alpine ouvre les espaces juste après : on recale une fois la mise en page faite.
+    window.requestAnimationFrame(function () { window.requestAnimationFrame(restoreNavScroll); });
+  });
+  window.addEventListener('pagehide', saveNavScroll);
+  document.addEventListener('click', function (event) {
+    if (event.target.closest && event.target.closest('.ltl-nav a')) saveNavScroll();
+  });
+
   // ---------------------------------------------------------------- Fiches
+  // Une section repliée (référencement…) s'ouvre seule si elle contient une erreur.
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('details.ltl-section-collapsible').forEach(function (box) {
+      if (box.querySelector('.errorlist, .errors')) box.open = true;
+    });
+  });
   // Boutons de sections : on fait défiler jusqu'à la carte, sans changer l'adresse.
   document.addEventListener('click', function (event) {
     var link = event.target.closest && event.target.closest('[data-ltl-section]');
@@ -214,6 +253,7 @@
     event.preventDefault();
     var section = document.getElementById(link.getAttribute('data-ltl-section'));
     if (section) {
+      if (section.tagName === 'DETAILS') section.open = true;
       var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       section.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
     }

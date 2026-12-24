@@ -1,15 +1,17 @@
-{# Interrupteur « Mis en avant » instantané (apps/common/admin_quick.py). #}
+{# Interrupteur oui/non instantané (Mis en avant, Actif…) : apps/common/admin_quick.py. #}
 <span id="{{ cell_id }}" class="ltl-quick">
     <button type="button"
             class="ltl-switch{% if on %} is-on{% endif %}"
             role="switch"
             aria-checked="{% if on %}true{% else %}false{% endif %}"
-            aria-label="Mis en avant"
+            aria-label="{{ label }}"
+            title="{{ label }} : {% if on %}oui{% else %}non{% endif %}"
             hx-post="{{ url }}"
             hx-target="#{{ cell_id }}"
             hx-select="#{{ cell_id }}"
             hx-indicator="this"
-            hx-swap="outerHTML">
+            hx-swap="outerHTML"
+            {% if confirm %}data-ltl-confirm="{{ confirm }}" data-ltl-confirm-title="{{ label }} : non ?" data-ltl-confirm-label="Confirmer"{% endif %}>
         <span class="ltl-switch-knob"></span>
     </button>
 </span>

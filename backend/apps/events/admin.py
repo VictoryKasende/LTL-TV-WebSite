@@ -3,17 +3,20 @@ from __future__ import annotations
 
 from django.contrib import admin
 
+from apps.common.admin_quick import QuickActionsMixin
+
 from apps.common.admin import AuditFieldsetAdminMixin, HiddenFieldsAdminMixin, HistoryAdmin
 
 from .models import Event, EventRegistration
 
 
 @admin.register(Event)
-class EventAdmin(HiddenFieldsAdminMixin, HistoryAdmin):
+class EventAdmin(QuickActionsMixin, HiddenFieldsAdminMixin, HistoryAdmin):
+    quick_toggles = ('is_active', 'is_registration_open')
     admin_only_fields = ('slug',)
     list_display = (
         'title', 'start_date', 'end_date', 'daily_time',
-        'is_active', 'is_registration_open', 'registrations_count',
+        'quick_toggle__is_active', 'quick_toggle__is_registration_open', 'registrations_count',
     )
     list_filter = ('is_active', 'is_registration_open')
     search_fields = ('title', 'subtitle')

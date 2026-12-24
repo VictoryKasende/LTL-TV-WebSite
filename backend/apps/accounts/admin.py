@@ -13,6 +13,7 @@ from django.utils.translation import gettext_lazy as _
 from unfold.widgets import INPUT_CLASSES
 
 from apps.common.admin import BaseAdmin
+from apps.common.admin_quick import AccountActiveToggleMixin
 from apps.common.permissions import GROUP_ADMIN, GROUP_EDITOR, GROUP_MODERATOR, is_full_site_admin
 
 from .models import User
@@ -84,11 +85,11 @@ class SimplePasswordChangeForm(AdminPasswordChangeForm):
 
 
 @admin.register(User)
-class CustomUserAdmin(BaseAdmin, UserAdmin):
+class CustomUserAdmin(AccountActiveToggleMixin, BaseAdmin, UserAdmin):
     form = SimpleUserChangeForm
     add_form = SimpleUserCreationForm
     change_password_form = SimplePasswordChangeForm
-    list_display = ('email', 'display_name_admin', 'group_names', 'is_staff', 'is_active')
+    list_display = ('email', 'display_name_admin', 'group_names', 'is_staff', 'quick_toggle__is_active')
     list_filter = ('is_active', 'is_staff', 'groups')
     search_fields = ('email', 'username', 'first_name', 'last_name')
     ordering = ('-date_joined',)
