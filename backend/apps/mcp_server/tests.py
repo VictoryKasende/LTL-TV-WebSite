@@ -1,0 +1,246 @@
+"""Connecteur Claude LTL TV (MCP) : connexion OAuth, protocole et outils de lecture."""
+import base64
+import hashlib
+import json
+from datetime import timedelta
+from urllib.parse import parse_qs, urlparse
+
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
+from django.test import Client, TestCase, override_settings
+from django.utils import timezone
+from oauth2_provider.models import get_access_token_model, get_application_model
+
+from .models import McpCall
+from .tools import TOOLS
+
+User = get_user_model()
+AccessToken = get_access_token_model()
+Application = get_application_model()
+
+CLAUDE_CALLBACK = 'https://claude.ai/api/mcp/auth_callback'
+
+
+def rpc(method, params=None, msg_id=1):
+    body = {'jsonrpc': '2.0', 'method': method, 'id': msg_id}
+    if params is not None:
+        body['params'] = params
+    return json.dumps(body)
+
+
+class McpTestCase(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.root = User.objects.create_superuser(username='root', email='root@ltltv.com', password='x',
+                                                  first_name='Victory')
+        self.app = Application.objects.create(
+            name='Claude', client_type=Application.CLIENT_PUBLIC,
+            authorization_grant_type=Application.GRANT_AUTHORIZATION_CODE,
+            redirect_uris=CLAUDE_CALLBACK, algorithm='')
+
+    def token_for(self, user, scope='ltltv.read'):
+        import uuid
+        return AccessToken.objects.create(
+            user=user, application=self.app, token=f'tok-{uuid.uuid4().hex}', scope=scope,
+            expires=timezone.now() + timedelta(hours=1)).token
+
+    def post(self, body, token):
+        return self.client.post('/mcp', data=body, content_type='application/json',
+                                HTTP_AUTHORIZATION=f'Bearer {token}')
+
+    def call(self, name, arguments=None, user=None):
+        token = self.token_for(user or self.root)
+        r = self.post(rpc('tools/call', {'name': name, 'arguments': arguments or {}}), token)
+        self.assertEqual(r.status_code, 200, r.content)
+        return r.json()['result']
+
+
+class DiscoveryAndAuthTests(McpTestCase):
+    def test_metadata_documents(self):
+        prm = self.client.get('/.well-known/oauth-protected-resource/mcp').json()
+        self.assertEqual(prm['resource'], 'http://testserver/mcp')
+        self.assertEqual(prm['authorization_servers'], ['http://testserver'])
+        asm = self.client.get('/.well-known/oauth-authorization-server').json()
+        self.assertEqual(asm['authorization_endpoint'], 'http://testserver/o/authorize/')
+        self.assertEqual(asm['code_challenge_methods_supported'], ['S256'])
+        self.assertIn('registration_endpoint', asm)
+
+    def test_mcp_without_token_asks_to_sign_in(self):
+        r = self.client.post('/mcp', data=rpc('initialize'), content_type='application/json')
+        self.assertEqual(r.status_code, 401)
+        self.assertIn('resource_metadata="http://testserver/.well-known/oauth-protected-resource/mcp"',
+                      r['WWW-Authenticate'])
+
+    def test_invalid_or_expired_token_is_refused(self):
+        self.assertEqual(self.post(rpc('initialize'), 'faux').status_code, 401)
+        tok = AccessToken.objects.create(user=self.root, application=self.app, token='vieux', scope='ltltv.read',
+                                         expires=timezone.now() - timedelta(minutes=1))
+        self.assertEqual(self.post(rpc('initialize'), tok.token).status_code, 401)
+
+    def test_token_of_someone_outside_the_team_is_refused(self):
+        visitor = User.objects.create_user(username='v', email='v@x.com', password='x', is_staff=False)
+        self.assertEqual(self.post(rpc('initialize'), self.token_for(visitor)).status_code, 401)
+
+    def test_registration_accepts_only_claude_callbacks(self):
+        ok = self.client.post('/o/register/', data=json.dumps({'client_name': 'Claude', 'redirect_uris': [CLAUDE_CALLBACK]}),
+                              content_type='application/json')
+        self.assertEqual(ok.status_code, 201)
+        self.assertTrue(Application.objects.filter(client_id=ok.json()['client_id']).exists())
+        local = self.client.post('/o/register/', data=json.dumps({'redirect_uris': ['http://localhost:53682/callback']}),
+                                 content_type='application/json')
+        self.assertEqual(local.status_code, 201)
+        for bad in (['https://evil.example/cb'], ['http://evil.example/cb'], [], 'x'):
+            r = self.client.post('/o/register/', data=json.dumps({'redirect_uris': bad}), content_type='application/json')
+            self.assertEqual(r.status_code, 400, bad)
+
+    def test_full_sign_in_flow_with_pkce(self):
+        verifier = 'v' * 64
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b'=').decode()
+        params = {'response_type': 'code', 'client_id': self.app.client_id, 'redirect_uri': CLAUDE_CALLBACK,
+                  'scope': 'ltltv.read', 'state': 'abc', 'code_challenge': challenge,
+                  'code_challenge_method': 'S256'}
+        # Pas connecté : direction la connexion de l'administration.
+        r = self.client.get('/o/authorize/', params)
+        self.assertEqual(r.status_code, 302)
+        self.assertTrue(r['Location'].startswith('/admin/login/'))
+        # Connecté : la page « Autoriser Claude ».
+        self.client.force_login(self.root)
+        page = self.client.get('/o/authorize/', params)
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, 'Autoriser Claude')
+        form = {k: v for k, v in page.context['form'].initial.items() if v is not None}
+        r = self.client.post('/o/authorize/', {**form, 'allow': 'Authorize'})
+        self.assertEqual(r.status_code, 302)
+        query = parse_qs(urlparse(r['Location']).query)
+        self.assertEqual(query['state'], ['abc'])
+        token = self.client.post('/o/token/', {
+            'grant_type': 'authorization_code', 'code': query['code'][0], 'redirect_uri': CLAUDE_CALLBACK,
+            'client_id': self.app.client_id, 'code_verifier': verifier}).json()
+        self.assertIn('access_token', token)
+        self.assertIn('refresh_token', token)
+        init = self.post(rpc('initialize', {'protocolVersion': '2025-06-18'}), token['access_token']).json()
+        self.assertEqual(init['result']['serverInfo']['name'], 'ltltv')
+
+    def test_people_outside_the_team_cannot_authorize(self):
+        visitor = User.objects.create_user(username='v', email='v@x.com', password='x', is_staff=False)
+        self.client.force_login(visitor)
+        r = self.client.get('/o/authorize/', {'response_type': 'code', 'client_id': self.app.client_id})
+        self.assertEqual(r.status_code, 302)
+        self.assertTrue(r['Location'].startswith('/admin/login/'))
+
+
+class ProtocolTests(McpTestCase):
+    def test_initialize_ping_and_notifications(self):
+        token = self.token_for(self.root)
+        init = self.post(rpc('initialize', {'protocolVersion': '2025-03-26'}), token).json()['result']
+        self.assertEqual(init['protocolVersion'], '2025-03-26')
+        self.assertIn('tools', init['capabilities'])
+        note = self.post(json.dumps({'jsonrpc': '2.0', 'method': 'notifications/initialized'}), token)
+        self.assertEqual(note.status_code, 202)
+        self.assertEqual(self.post(rpc('ping'), token).json()['result'], {})
+        self.assertEqual(self.post(rpc('nimporte/quoi'), token).json()['error']['code'], -32601)
+        self.assertEqual(self.client.get('/mcp', HTTP_AUTHORIZATION=f'Bearer {token}').status_code, 405)
+
+    def test_all_18_tools_are_listed_read_only_for_an_admin(self):
+        tools = self.post(rpc('tools/list'), self.token_for(self.root)).json()['result']['tools']
+        self.assertEqual(len(tools), 18)
+        self.assertTrue(all(t['annotations']['readOnlyHint'] for t in tools))
+        self.assertEqual(len(TOOLS), 18)
+
+    def test_tools_follow_the_account_rights(self):
+        redac = User.objects.create_user(username='r', email='r@x.com', password='x', is_staff=True)
+        redac.user_permissions.add(Permission.objects.get(codename='view_article'))
+        names = {t['name'] for t in self.post(rpc('tools/list'), self.token_for(redac)).json()['result']['tools']}
+        self.assertEqual(names, {'qui_suis_je', 'tableau_de_bord', 'rechercher', 'lister_articles', 'voir_article'})
+        refused = self.call('lister_messages', user=redac)
+        self.assertTrue(refused['isError'])
+
+    def test_unknown_tool_is_an_error(self):
+        r = self.post(rpc('tools/call', {'name': 'supprimer_tout'}), self.token_for(self.root)).json()
+        self.assertEqual(r['error']['code'], -32602)
+
+    def test_each_call_is_logged(self):
+        self.call('qui_suis_je')
+        log = McpCall.objects.get()
+        self.assertEqual((log.tool, log.ok, log.user), ('qui_suis_je', True, self.root))
+
+    @override_settings(CACHES={'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}})
+    def test_rate_limit(self):
+        from . import server
+        old = server.RATE_PER_MINUTE
+        server.RATE_PER_MINUTE = 2
+        try:
+            self.call('qui_suis_je')
+            self.call('qui_suis_je')
+            self.assertTrue(self.call('qui_suis_je')['isError'])
+        finally:
+            server.RATE_PER_MINUTE = old
+
+
+class ToolsTests(McpTestCase):
+    def setUp(self):
+        super().setUp()
+        from apps.articles.models import Article
+        from apps.contacts.models import ContactMessage
+        from apps.emissions.models import Episode, Series, Show
+        from apps.notifications.models import PushCampaign
+        from apps.temoignages.models import Testimonial
+        self.show = Show.objects.create(title='Dans Les Profondeurs', host='Bernis Mutosh', status='published')
+        self.series = Series.objects.create(show=self.show, title='Le Bon Berger')
+        self.episode = Episode.objects.create(
+            show=self.show, series=self.series, title='Sous les pas du Bon Berger', status='published',
+            published_at=timezone.now() + timedelta(hours=8), description='Une longue méditation.')
+        PushCampaign.objects.create(title='Sous les pas du Bon Berger', body='x', url='/',
+                                    trigger_type='episode', trigger_ref=f'episode:{self.episode.pk}',
+                                    status='scheduled', scheduled_at=self.episode.published_at)
+        self.article = Article.objects.create(title='Le pardon', content_md='Pardonner libère.', status='published',
+                                              published_at=timezone.now() - timedelta(days=1), view_count=12)
+        self.message = ContactMessage.objects.create(name='Alice', email='alice@x.com', phone='+243 000',
+                                                     subject='Prière', message='Merci pour Prends Courage')
+        Testimonial.objects.create(author_name='Bob', story='Dieu a fait…')
+
+    def data(self, name, args=None):
+        result = self.call(name, args)
+        self.assertFalse(result['isError'], result['content'][0]['text'])
+        return json.loads(result['content'][0]['text'])
+
+    def test_every_tool_runs(self):
+        for name in TOOLS:
+            args = {'texte': 'pardon'} if name == 'rechercher' else {}
+            if name == 'voir_episode':
+                args = {'id': self.episode.pk}
+            if name == 'voir_article':
+                args = {'id': self.article.pk}
+            if name == 'voir_message':
+                args = {'id': self.message.pk}
+            self.data(name, args)
+
+    def test_scheduled_episode_and_its_notification(self):
+        listed = self.data('lister_episodes', {'statut': 'programmé'})
+        self.assertEqual([e['titre'] for e in listed['episodes']], ['Sous les pas du Bon Berger'])
+        detail = self.data('voir_episode', {
+            'lien': f'https://ltltv.com/emissions/{self.show.slug}?episode={self.episode.slug}'})
+        self.assertEqual(detail['statut'], 'programmé')
+        self.assertFalse(detail['visible_sur_le_site'])
+        self.assertEqual(detail['notification']['statut'], 'Programmée')
+
+    def test_search_finds_articles_and_messages(self):
+        found = self.data('rechercher', {'texte': 'Prends Courage'})
+        self.assertEqual(found['resultats']['messages'][0]['nom'], 'Alice')
+
+    def test_lists_never_show_contact_details_but_the_message_does(self):
+        listed = json.dumps(self.data('lister_messages'))
+        self.assertNotIn('alice@x.com', listed)
+        detail = self.data('voir_message', {'id': self.message.pk})
+        self.assertEqual(detail['email'], 'alice@x.com')
+
+    def test_reading_changes_nothing(self):
+        self.data('voir_message', {'id': self.message.pk})
+        self.message.refresh_from_db()
+        self.assertEqual(self.message.status, 'new')
+
+    def test_bad_parameters_are_explained(self):
+        result = self.call('lister_episodes', {'depuis': 'hier'})
+        self.assertTrue(result['isError'])
+        self.assertIn('AAAA-MM-JJ', result['content'][0]['text'])
+        self.assertTrue(self.call('voir_episode', {'id': 999999})['isError'])

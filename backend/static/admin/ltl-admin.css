@@ -845,3 +845,15 @@ details.ltl-section-collapsible > summary:focus-visible { outline: 2px solid #3D
   .ltl-login-main { padding: 16px 18px 32px; }
   .ltl-login-title { font-size: 36px; }
 }
+
+/* ------------------------------------------------ Autoriser Claude (OAuth) */
+.ltl-consent-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.ltl-consent-list li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.45; color: #2C2C2C; }
+.dark .ltl-consent-list li { color: #F4F4F5; }
+.ltl-consent-list .material-symbols-outlined { font-size: 20px; color: #3D53EA; flex-shrink: 0; }
+button.ltl-consent-cancel {
+  width: 100%; min-height: 46px; border: 1px solid #D4D4D8; border-radius: 10px; background: #fff;
+  color: #212870; font: 700 15px Arial, sans-serif; cursor: pointer;
+}
+button.ltl-consent-cancel:hover { border-color: #3D53EA; background: #EEF0FF; }
+.dark button.ltl-consent-cancel { background: #242428; border-color: #52525B; color: #fff; }

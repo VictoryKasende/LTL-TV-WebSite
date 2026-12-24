@@ -36,6 +36,8 @@ api_v1_patterns = [
 admin.site.index_title = 'Tableau de bord'
 
 urlpatterns = [
+    # Connecteur Claude (MCP) : /mcp, /o/… et /.well-known/oauth-…
+    path('', include('apps.mcp_server.urls')),
     path('admin/guide/', admin_guide_view, name='admin-guide'),
     path('admin/tableau-de-bord/blocs/', dashboard_blocks_view, name='admin-dashboard-blocks'),
     # CKEditor image uploads — under /admin/ because nginx only forwards

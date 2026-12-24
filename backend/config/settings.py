@@ -59,6 +59,7 @@ THIRD_PARTY_APPS = [
     'simple_history',
     'taggit',
     'django_ckeditor_5',
+    'oauth2_provider',
 ]
 
 LOCAL_APPS = [
@@ -81,6 +82,7 @@ LOCAL_APPS = [
     # Push notifications for LTL Plan: each bell notification of the app is
     # also pushed to the member's browsers (apps/planning_push, /v1/push/…).
     'apps.planning_push',
+    'apps.mcp_server',
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -196,6 +198,23 @@ LANGUAGE_CODE = 'fr-fr'
 # saisit les dates dans ce fuseau. La base, elle, stocke toujours en UTC.
 TIME_ZONE = 'Africa/Lubumbashi'
 USE_I18N = True
+# ---------------------------------------------------------------------------
+# Connecteur Claude (MCP, apps/mcp_server) : connexion OAuth par l'administration
+# ---------------------------------------------------------------------------
+LOGIN_URL = '/admin/login/'
+OAUTH2_PROVIDER = {
+    'SCOPES': {'ltltv.read': 'Consulter le site LTL TV et son administration'},
+    'DEFAULT_SCOPES': ['ltltv.read'],
+    'PKCE_REQUIRED': True,
+    'ACCESS_TOKEN_EXPIRE_SECONDS': 60 * 60,
+    'REFRESH_TOKEN_EXPIRE_SECONDS': 30 * 24 * 60 * 60,
+    'ROTATE_REFRESH_TOKEN': True,
+    'ALLOWED_REDIRECT_URI_SCHEMES': ['https', 'http'],
+    'REQUEST_APPROVAL_PROMPT': 'auto',
+}
+# Adresses de retour acceptées à l'enregistrement d'un client (en plus de localhost).
+MCP_ALLOWED_REDIRECT_HOSTS = ('claude.ai', 'claude.com')
+
 # Traduction française des textes du thème Unfold (locale/fr, voir locale/compile.py).
 LOCALE_PATHS = [BASE_DIR / 'locale']
 USE_TZ = True

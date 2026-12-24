@@ -1,0 +1,54 @@
+{% extends 'unfold/layouts/skeleton.html' %}
+{% load static %}
+
+{# Page où un membre de l'équipe autorise Claude à consulter LTL TV (connecteur MCP). #}
+{# Même mise en page que la connexion de l'administration (ltl-admin.css).           #}
+
+{% block title %}Autoriser Claude | LTL TV — Administration{% endblock %}
+{% block bodyclass %}{{ block.super }}login{% endblock %}
+
+{% block base %}
+<div class="ltl-login">
+    {% include "admin/includes/ltl_brand_panel.html" %}
+    <main class="ltl-login-main">
+        <div class="ltl-login-top"><span></span></div>
+        <div class="ltl-login-card">
+            <img src="{% static 'logo-ltl-blue.svg' %}" alt="LTL TV" class="ltl-login-logo ltl-only-light" width="59" height="25">
+            <img src="{% static 'logo-ltl-white.svg' %}" alt="LTL TV" class="ltl-login-logo ltl-only-dark" width="59" height="25">
+
+            {% if not error %}
+                <h1 class="ltl-login-title">Autoriser Claude</h1>
+                <p class="ltl-login-lead">
+                    <strong>{{ application.name }}</strong> demande à utiliser votre compte
+                    <strong>{{ request.user.get_full_name|default:request.user.email }}</strong> pour :
+                </p>
+                <ul class="ltl-consent-list">
+                    {% for scope in scopes_descriptions %}
+                        <li><span class="material-symbols-outlined" aria-hidden="true">visibility</span>{{ scope }}</li>
+                    {% endfor %}
+                    <li><span class="material-symbols-outlined" aria-hidden="true">lock</span>Avec vos droits seulement : Claude voit ce que vous voyez dans l'administration</li>
+                    <li><span class="material-symbols-outlined" aria-hidden="true">block</span>Rien n'est modifié, publié ni envoyé</li>
+                </ul>
+                <form id="authorizationForm" method="post" class="ltl-login-form">
+                    {% csrf_token %}
+                    {% for field in form %}{% if field.is_hidden %}{{ field }}{% endif %}{% endfor %}
+                    {% if form.errors or form.non_field_errors %}
+                        <div class="ltl-login-alert" role="alert">{{ form.non_field_errors }}{{ form.errors }}</div>
+                    {% endif %}
+                    <button type="submit" name="allow" value="Authorize" class="ltl-login-submit">
+                        Autoriser <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+                    </button>
+                    <button type="submit" class="ltl-consent-cancel">Refuser</button>
+                </form>
+                <p class="ltl-login-help">Vous pourrez retirer cet accès à tout moment dans l'administration, page « Connexions à Claude ».</p>
+            {% else %}
+                <h1 class="ltl-login-title">Connexion impossible</h1>
+                <div class="ltl-login-alert" role="alert">
+                    <p>{{ error.description|default:error.error }}</p>
+                </div>
+                <p class="ltl-login-help">Recommencez depuis Claude. Si le problème continue, contactez l'administrateur de LTL TV.</p>
+            {% endif %}
+        </div>
+    </main>
+</div>
+{% endblock %}

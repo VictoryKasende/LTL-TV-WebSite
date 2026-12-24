@@ -87,6 +87,10 @@ NAVIGATION = [
             _page('Membres du planning', 'badge', _tab('Membres et droits', 'planning.teammember')),
             _page('Départements', 'workspaces', _tab('Départements', 'planning.department')),
             _page('Appareils connectés', 'devices', _tab('Connexions à l\'app', 'planning.devicetoken')),
+            _page('Connexions à Claude', 'smart_toy',
+                  _tab('Journal des appels', 'mcp_server.mcpcall'),
+                  _tab('Accès autorisés', 'oauth2_provider.accesstoken'),
+                  _tab('Applications', 'oauth2_provider.application')),
         ],
     },
     {
