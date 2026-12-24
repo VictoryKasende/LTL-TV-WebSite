@@ -11,6 +11,7 @@ import EpisodeEndPrompt from './EpisodeEndPrompt';
 import { AudioPlayerExpanded } from '../AudioPlayer';
 import { useAudioPlayerContext } from '../../lib/AudioPlayerContext';
 import EqBars from '../EqBars';
+import ExpandableText from '../ui/ExpandableText';
 
 const AUDIO_ONLY_SHOWS = new Set(['rafraichissement']);
 
@@ -493,7 +494,14 @@ export default function ShowDetailClient({
             {episodeMeta && <p className="text-xs sm:text-sm text-white/55 mt-1.5">{episodeMeta}</p>}
             {guests && <p className="text-sm text-white/70 mt-1">Avec {guests}</p>}
             {episodeText && (
-              <p className="mt-4 text-white/85 leading-relaxed max-w-3xl whitespace-pre-line">{episodeText}</p>
+              <div className="mt-4 max-w-3xl">
+                <ExpandableText
+                  text={episodeText}
+                  lines={4}
+                  className="text-white/85 leading-relaxed whitespace-pre-line"
+                  buttonClassName="mt-2 text-sm font-semibold text-signal-300 hover:text-white underline underline-offset-4 decoration-white/30 hover:decoration-white focus:outline-none focus-visible:ring-2 focus-visible:ring-signal-300 rounded"
+                />
+              </div>
             )}
           </div>
         </div>
