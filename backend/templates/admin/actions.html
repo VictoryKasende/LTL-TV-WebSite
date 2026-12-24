@@ -1,0 +1,22 @@
+{% load i18n %}
+{# Barre des actions groupées : elle apparaît quand au moins une ligne est cochée. #}
+{# Les noms (action, index, select_across, .action-counter…) sont ceux attendus   #}
+{# par admin/js/actions.js de Django.                                              #}
+<div class="actions ltl-bulkbar" id="ltl-bulkbar">
+    <span class="ltl-bulkbar-count">
+        <span class="action-counter" data-actions-icnt="{{ cl.result_list|length }}">{{ selection_note }}</span>
+        {% if cl.result_count != cl.result_list|length and not cl.model_admin.list_disable_select_all %}
+            <span class="all hidden">{{ selection_note_all }}</span>
+            <span class="question hidden"><a href="#">Sélectionner les {{ cl.result_count }} {{ cl.opts.verbose_name_plural|lower }}</a></span>
+            <span class="clear hidden"><a href="#">Annuler la sélection</a></span>
+        {% endif %}
+    </span>
+    {% for field in action_form %}{% if field.name != 'action' %}{{ field }}{% endif %}{% endfor %}
+    <label class="ltl-bulkbar-label" for="ltl-bulk-action">Pour la sélection :</label>
+    <select name="action" id="ltl-bulk-action" class="ltl-bulkbar-select" required>
+        {% for value, label in action_form.fields.action.choices %}
+            <option value="{{ value }}">{% if not value %}Choisir une action…{% else %}{{ label }}{% endif %}</option>
+        {% endfor %}
+    </select>
+    <button type="submit" class="ltl-bulkbar-run" name="index" value="{{ action_index|default:0 }}">Appliquer</button>
+</div>

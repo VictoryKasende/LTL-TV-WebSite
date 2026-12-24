@@ -1,0 +1,10 @@
+{# Un filtre de liste = une liste déroulante toujours visible (pas de fenêtre). #}
+{# Le choix ouvre la liste filtrée sans recharger (static/admin/ltl-admin.js). #}
+<label class="ltl-filter{% for choice in choices %}{% if choice.selected and not forloop.first %} is-active{% endif %}{% endfor %}">
+    <span class="ltl-filter-title">{{ title|capfirst }}</span>
+    <select data-ltl-filter aria-label="Filtrer par {{ title }}">
+        {% for choice in choices %}
+            <option value="{{ choice.query_string|iriencode }}"{% if choice.selected %} selected{% endif %}>{% if forloop.first %}Tous{% else %}{{ choice.display }}{% endif %}</option>
+        {% endfor %}
+    </select>
+</label>

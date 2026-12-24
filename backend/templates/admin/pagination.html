@@ -1,0 +1,19 @@
+{% load unfold_list i18n %}
+{# Pied de liste : pages, total et bouton « Enregistrer » des listes modifiables. #}
+{% if pagination_required or show_all_url or cl.formset and cl.result_count %}
+<div class="ltl-pagination">
+    {% if pagination_required %}
+        <nav class="ltl-pages" aria-label="Pages">
+            {% for i in page_range %}{% paginator_number cl i %}{% endfor %}
+        </nav>
+    {% endif %}
+    {% if show_all_url %}
+        <a href="{{ show_all_url }}" class="ltl-showall">Tout afficher</a>
+    {% endif %}
+    {% if cl.formset and cl.result_count %}
+        <button type="submit" name="_save" class="ltl-btn-save">
+            <span class="material-symbols-outlined" aria-hidden="true">save</span>Enregistrer les modifications
+        </button>
+    {% endif %}
+</div>
+{% endif %}

@@ -1,0 +1,166 @@
+{% extends "admin/base_site.html" %}
+{% load i18n admin_urls static admin_list unfold_list %}
+
+{# Liste de l'administration LTL TV (toutes les tables).                      #}
+{# - Recherche et filtres toujours visibles, en haut, sans fenêtre à ouvrir.    #}
+{# - Barre d'actions qui apparaît quand on coche des lignes.                   #}
+{# - Rien ne recharge la page : #ltl-list est remplacé par htmx (hx-boost),    #}
+{#   voir static/admin/ltl-admin.js. Styles : static/admin/ltl-admin.css.      #}
+
+{% block extrastyle %}
+    {{ block.super }}
+    <script src="{% url 'admin:jsi18n' %}"></script>
+    {{ media.css }}
+{% endblock %}
+
+{% block extrahead %}
+    {{ block.super }}
+    {{ media.js }}
+{% endblock %}
+
+{% block bodyclass %}{{ block.super }} app-{{ opts.app_label }} model-{{ opts.model_name }} change-list{% endblock %}
+
+{% block title %}{{ cl.opts.verbose_name_plural|capfirst }} | {{ site_title }}{% endblock %}
+
+{% if not is_popup %}
+    {% block breadcrumbs %}
+        <div class="px-4 lg:px-8">
+            <div class="{% if not cl.model_admin.list_fullwidth %}container{% endif %} mb-6 mx-auto -my-3">
+                <ul class="flex flex-wrap">
+                    {% url 'admin:index' as link %}
+                    {% include 'unfold/helpers/breadcrumb_item.html' with link=link name='Accueil' %}
+                    {% include 'unfold/helpers/breadcrumb_item.html' with link='' name=cl.opts.verbose_name_plural|capfirst %}
+                </ul>
+            </div>
+        </div>
+    {% endblock %}
+{% endif %}
+
+{# Le bouton « + » d'Unfold est remplacé par « Ajouter » dans la liste. #}
+{% block nav-global-side %}{% endblock %}
+
+{# Les messages (« 3 éléments supprimés »…) s'affichent en bas à droite. #}
+{% block messages %}{% endblock messages %}
+
+{% block coltype %}{% endblock %}
+
+{% block content %}
+<div id="ltl-list"
+     class="ltl-list"
+     hx-boost="true"
+     hx-target="#ltl-list"
+     hx-select="#ltl-list"
+     hx-swap="outerHTML"
+     hx-indicator="#ltl-list">
+
+    {% if messages %}
+        <div hidden data-ltl-flashes>
+            {% for message in messages %}
+                <div class="ltl-toast{% if message.level >= 40 %} is-error{% endif %}" role="status">{{ message }}</div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <div class="ltl-list-head">
+        <p class="ltl-list-count">
+            {% if cl.full_result_count != cl.result_count %}
+                <strong>{{ cl.result_count }}</strong> sur {{ cl.full_result_count }} {{ cl.opts.verbose_name_plural|lower }}
+            {% else %}
+                <strong>{{ cl.result_count }}</strong> {% if cl.result_count == 1 %}{{ cl.opts.verbose_name|lower }}{% else %}{{ cl.opts.verbose_name_plural|lower }}{% endif %}
+            {% endif %}
+        </p>
+        {% if has_add_permission and not is_popup %}
+            {% url cl.opts|admin_urlname:'add' as add_url %}
+            <a href="{% add_preserved_filters add_url is_popup to_field %}" class="ltl-btn-add" hx-boost="false">
+                <span class="material-symbols-outlined" aria-hidden="true">add</span>Ajouter
+            </a>
+        {% endif %}
+    </div>
+
+    {% if cl.formset and cl.formset.errors %}
+        <div class="ltl-list-error" role="alert">
+            {% if cl.formset.total_error_count == 1 %}Corrigez l’erreur ci-dessous.{% else %}Corrigez les erreurs ci-dessous.{% endif %}
+            {{ cl.formset.non_form_errors }}
+        </div>
+    {% endif %}
+
+    {% if cl.search_fields or cl.has_filters %}
+        <form id="ltl-toolbar" class="ltl-toolbar" method="get" role="search">
+            {% if cl.search_fields %}
+                <label class="ltl-search">
+                    <span class="material-symbols-outlined" aria-hidden="true">search</span>
+                    <input type="search"
+                           id="searchbar"
+                           name="q"
+                           value="{{ cl.query }}"
+                           autocomplete="off"
+                           placeholder="{% if cl.search_help_text %}{{ cl.search_help_text }}{% else %}Rechercher dans les {{ cl.opts.verbose_name_plural|lower }}…{% endif %}"
+                           aria-label="Rechercher dans les {{ cl.opts.verbose_name_plural|lower }}"
+                           hx-get="{{ request.path }}"
+                           hx-trigger="input changed delay:400ms, search"
+                           hx-include="#ltl-toolbar"
+                           hx-push-url="true">
+                </label>
+            {% endif %}
+
+            {% for pair in cl.params.items %}
+                {% if pair.0 != "q" %}<input type="hidden" name="{{ pair.0 }}" value="{{ pair.1 }}">{% endif %}
+            {% endfor %}
+
+            {% if cl.has_filters %}
+                <div class="ltl-filters">
+                    {% for spec in cl.filter_specs %}
+                        {% admin_list_filter cl spec %}
+                    {% endfor %}
+                    {% if cl.has_active_filters or cl.query %}
+                        <a href="?" class="ltl-filters-clear">
+                            <span class="material-symbols-outlined" aria-hidden="true">close</span>Tout effacer
+                        </a>
+                    {% endif %}
+                </div>
+            {% endif %}
+        </form>
+    {% endif %}
+
+    {% if cl.date_hierarchy %}
+        <div class="ltl-dates">{% date_hierarchy cl %}</div>
+    {% endif %}
+
+    {% if cl.model_admin.list_before_template %}
+        {% include cl.model_admin.list_before_template %}
+    {% endif %}
+
+    <form id="changelist-form" method="post"{% if cl.formset and cl.formset.is_multipart %} enctype="multipart/form-data"{% endif %} novalidate>
+        {% csrf_token %}
+        {% if cl.formset %}<div>{{ cl.formset.management_form }}</div>{% endif %}
+
+        {% if action_form and actions_on_top and cl.show_admin_actions %}
+            {% admin_actions %}
+        {% endif %}
+
+        {% if cl.result_count %}
+            {% unfold_result_list cl %}
+        {% else %}
+            <div class="ltl-empty-state">
+                <span class="material-symbols-outlined" aria-hidden="true">{% if cl.query or cl.has_active_filters %}search_off{% else %}inventory_2{% endif %}</span>
+                {% if cl.query or cl.has_active_filters %}
+                    <p class="ltl-empty-title">Aucun résultat</p>
+                    <p class="ltl-empty-text">Rien ne correspond à cette recherche ou à ces filtres.</p>
+                    <a href="?" class="ltl-btn-ghost-sm">Effacer la recherche et les filtres</a>
+                {% else %}
+                    <p class="ltl-empty-title">Aucun élément pour l’instant</p>
+                    {% if has_add_permission %}
+                        <p class="ltl-empty-text">Commencez par en ajouter un.</p>
+                    {% endif %}
+                {% endif %}
+            </div>
+        {% endif %}
+
+        {% block pagination %}{% pagination cl %}{% endblock %}
+    </form>
+
+    {% if cl.model_admin.list_after_template %}
+        {% include cl.model_admin.list_after_template %}
+    {% endif %}
+</div>
+{% endblock %}

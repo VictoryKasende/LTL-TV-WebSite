@@ -36,12 +36,14 @@ class CategoryAdmin(HiddenFieldsAdminMixin, BaseAdmin):
 
 
 @admin.register(Show)
-class ShowAdmin(HiddenFieldsAdminMixin, SeoFieldsetAdminMixin, PublishAdminMixin, HistoryAdmin):
+class ShowAdmin(PublishQuickActionsMixin, HiddenFieldsAdminMixin, SeoFieldsetAdminMixin, PublishAdminMixin, HistoryAdmin):
+    publish_noun = 'Émission'
+    publish_confirm = 'Publier maintenant ? Elle apparaîtra sur le site.'
     admin_only_fields = ('slug', 'color')
-    list_display = ('title', 'host', 'status', 'is_featured', 'order',
+    list_display = ('title', 'host', 'quick_status_column', 'quick_featured', 'order',
                     'episodes_count_admin', 'created_at')
     list_filter = ('status', 'is_featured', 'created_at')
-    list_editable = ('order', 'is_featured')
+    list_editable = ('order',)
     search_fields = ('title', 'tagline', 'host', 'description')
     prepopulated_fields = {'slug': ('title',)}
     ordering = ('order', '-created_at')
@@ -67,14 +69,16 @@ class ShowAdmin(HiddenFieldsAdminMixin, SeoFieldsetAdminMixin, PublishAdminMixin
 
 
 @admin.register(Series)
-class SeriesAdmin(HiddenFieldsAdminMixin, SeoFieldsetAdminMixin, PublishAdminMixin, HistoryAdmin):
+class SeriesAdmin(PublishQuickActionsMixin, HiddenFieldsAdminMixin, SeoFieldsetAdminMixin, PublishAdminMixin, HistoryAdmin):
+    publish_noun = 'Série'
+    publish_confirm = 'Publier maintenant ? Elle apparaîtra sur le site.'
     admin_only_fields = ('slug',)
     # The Émissions group manages Series/Episode but not Show itself, so it
     # has no `view_show` permission — the autocomplete widget would 403.
     # A plain dropdown doesn't need that permission to populate.
     admin_only_autocomplete_fields = ('show',)
     list_display = ('title', 'show', 'starts_on', 'ends_on',
-                    'status', 'is_featured', 'order', 'episode_count_admin')
+                    'quick_status_column', 'quick_featured', 'order', 'episode_count_admin')
     list_filter = ('show', 'status', 'is_featured')
     list_editable = ('order',)
     search_fields = ('title', 'theme', 'description')

@@ -1,0 +1,45 @@
+{% extends 'unfold/layouts/skeleton.html' %}
+
+{% load i18n static %}
+
+{# Page affichée après la déconnexion de l'admin, au style de la page de connexion. #}
+
+{% block bodyclass %}{{ block.super }}login{% endblock %}
+
+{% block title %}Déconnexion | {{ site_title }}{% endblock %}
+
+{% block base %}
+<div class="ltl-login">
+    {% include "admin/includes/ltl_brand_panel.html" %}
+
+    <main class="ltl-login-main">
+        <div class="ltl-login-top">
+            {% if site_url %}
+                <a href="{{ site_url }}" class="ltl-login-back">
+                    <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>Retour au site
+                </a>
+            {% else %}<span></span>{% endif %}
+            {% if not theme %}
+                {% include "unfold/helpers/theme_switch.html" %}
+            {% endif %}
+        </div>
+
+        <div class="ltl-login-card">
+            <img src="{% static 'logo-ltl-blue.svg' %}" alt="LTL TV" class="ltl-login-logo ltl-only-light" width="59" height="25">
+            <img src="{% static 'logo-ltl-white.svg' %}" alt="LTL TV" class="ltl-login-logo ltl-only-dark" width="59" height="25">
+
+            <span class="ltl-logout-icon material-symbols-outlined" aria-hidden="true">check_circle</span>
+            <h1 class="ltl-login-title">À bientôt</h1>
+            <p class="ltl-login-lead">Votre session de l'administration de LTL TV est fermée.</p>
+
+            <a href="{% url 'admin:login' %}" class="ltl-login-submit">
+                Se reconnecter
+                <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+            </a>
+            {% if site_url %}
+                <a href="{{ site_url }}" class="ltl-login-secondary">Aller sur le site LTL TV</a>
+            {% endif %}
+        </div>
+    </main>
+</div>
+{% endblock %}

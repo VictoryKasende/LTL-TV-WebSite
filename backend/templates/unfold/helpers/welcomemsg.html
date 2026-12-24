@@ -1,0 +1,13 @@
+{% load i18n %}
+{# Titre de l'en-tête de l'admin : le nom de la liste sur les listes, sinon le titre de la page. #}
+<div class="flex-grow min-w-0 mr-3">
+    <h1 class="ltl-page-title">
+        {% if cl %}
+            {{ cl.opts.verbose_name_plural|capfirst }}
+        {% elif content_title %}
+            {{ pretitle }} {{ content_title }}
+        {% else %}
+            Bonjour {% firstof user.first_name user.get_short_name user.get_username %}
+        {% endif %}
+    </h1>
+</div>

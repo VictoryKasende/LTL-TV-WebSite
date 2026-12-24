@@ -106,6 +106,106 @@
     }, function () { event.detail.issueRequest(); });
   });
 
+  // ---------------------------------------------------------------- Listes
+  // La liste (#ltl-list, templates/admin/change_list.html) se met à jour sans
+  // recharger : recherche, filtres, tri, pages et actions groupées passent par
+  // htmx (hx-boost) et seul #ltl-list est remplacé.
+
+  // Les messages Django rendus dans la liste deviennent des messages en bas à droite.
+  function flushFlashes(root) {
+    (root || document).querySelectorAll('[data-ltl-flashes]').forEach(function (box) {
+      Array.prototype.slice.call(box.children).forEach(function (toast) { toasts().appendChild(toast); });
+      box.remove();
+    });
+  }
+
+  // La barre des actions groupées n'apparaît que si des lignes sont cochées.
+  function syncBulkbar() {
+    var list = document.getElementById('ltl-list');
+    var bar = document.getElementById('ltl-bulkbar');
+    if (!list || !bar) return;
+    var checked = list.querySelectorAll('input.action-select:checked').length;
+    bar.classList.toggle('is-visible', checked > 0);
+  }
+
+  // Un filtre choisi ouvre la liste filtrée, comme un lien de la liste.
+  function openInList(url, from) {
+    var list = document.getElementById('ltl-list');
+    if (!list || !window.htmx) { window.location.href = url; return; }
+    var link = document.createElement('a');
+    link.href = url;
+    link.hidden = true;
+    (from && from.closest('#ltl-list') ? from.parentNode : list).appendChild(link);
+    window.htmx.process(link);
+    link.click(); // le lien part avec l'ancienne liste quand la nouvelle arrive
+  }
+
+  document.addEventListener('change', function (event) {
+    var target = event.target;
+    if (target.matches && target.matches('select[data-ltl-filter]')) {
+      openInList(target.value, target);
+    } else if (target.matches && target.matches('input.action-select, #action-toggle')) {
+      setTimeout(syncBulkbar, 0);
+    }
+  });
+
+  // Après chaque mise à jour de la liste : cases à cocher de Django, barre, messages.
+  function afterListUpdate() {
+    if (window.Actions) {
+      var boxes = document.querySelectorAll('tr input.action-select');
+      if (boxes.length) window.Actions(boxes);
+    }
+    syncBulkbar();
+    flushFlashes();
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    syncBulkbar();
+    flushFlashes();
+  });
+  // Retour en arrière : le navigateur remet les cases cochées, la barre suit.
+  window.addEventListener('pageshow', function () { setTimeout(syncBulkbar, 0); });
+
+  document.addEventListener('htmx:afterSettle', function (event) {
+    if (document.getElementById('ltl-list') && event.detail.target && event.detail.target.id === 'ltl-list') {
+      afterListUpdate();
+    }
+  });
+
+  // « Supprimer » passe par une page de confirmation : on l'ouvre normalement.
+  document.addEventListener('htmx:configRequest', function (event) {
+    var form = event.detail.elt;
+    if (!form || form.id !== 'changelist-form') return;
+    var action = form.querySelector('select[name=action]');
+    if (action && action.value === 'delete_selected' && event.detail.verb === 'post') {
+      event.preventDefault();
+      var index = document.createElement('input');
+      index.type = 'hidden';
+      index.name = 'index';
+      index.value = '0';
+      form.appendChild(index);
+      form.submit();
+    }
+  });
+
+  // Une réponse qui n'est pas une liste (page de confirmation, fiche…) est
+  // affichée en entier, comme sans htmx.
+  document.addEventListener('htmx:beforeSwap', function (event) {
+    var target = event.detail.target;
+    var xhr = event.detail.xhr;
+    if (!target || target.id !== 'ltl-list' || !xhr || xhr.status >= 400) return;
+    if (xhr.responseText.indexOf('id="ltl-list"') !== -1) return;
+    event.detail.shouldSwap = false;
+    var verb = event.detail.requestConfig && event.detail.requestConfig.verb;
+    if (verb === 'get') {
+      window.location.href = xhr.responseURL || window.location.href;
+    } else {
+      document.open();
+      document.write(xhr.responseText);
+      document.close();
+    }
+  });
+
   document.addEventListener('htmx:responseError', function (event) {
     var xhr = event.detail.xhr;
     var text = 'L\u2019action n\u2019a pas pu être faite.';

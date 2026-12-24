@@ -1,0 +1,45 @@
+{% load i18n %}
+{# Tableau des listes de l'admin (styles : #ltl-list dans ltl-admin.css). #}
+{# Les liens des lignes ouvrent la fiche normalement (hx-boost="false").  #}
+{% if result_hidden_fields %}
+    <div class="hiddenfields">{% for item in result_hidden_fields %}{{ item }}{% endfor %}</div>
+{% endif %}
+
+{% if results %}
+<div class="ltl-table-card">
+    <div class="ltl-table-scroll">
+        <table id="result_list" class="ltl-rtable">
+            <thead>
+                <tr>
+                    {% for header in result_headers %}
+                        <th scope="col" class="{{ header.class_attrib }}{% if header.sorted %} is-sorted{% endif %}">
+                            {% if header.sortable %}
+                                <a href="{% if header.sort_priority > 0 %}{{ header.url_toggle }}{% else %}{{ header.url_primary }}{% endif %}" class="ltl-sort" title="Trier">
+                                    {{ header.text|capfirst }}
+                                    <span class="material-symbols-outlined ltl-sort-icon" aria-hidden="true">{% if header.sort_priority > 0 %}{% if header.ascending %}arrow_upward{% else %}arrow_downward{% endif %}{% else %}unfold_more{% endif %}</span>
+                                </a>
+                            {% elif "action-toggle" in header.text and forloop.first %}
+                                <label class="ltl-check-all" title="Tout sélectionner">{{ header.text }}<span class="ltl-sr">Tout sélectionner</span></label>
+                            {% else %}
+                                <span>{{ header.text|capfirst }}</span>
+                            {% endif %}
+                        </th>
+                    {% endfor %}
+                    {% if actions_row %}<th scope="col"><span class="ltl-sr">Plus d’actions</span></th>{% endif %}
+                </tr>
+            </thead>
+            <tbody hx-boost="false">
+                {% for result in results %}
+                    {% if result.form and result.form.non_field_errors %}
+                        <tr><td class="ltl-row-error" colspan="{{ result|length }}">{{ result.form.non_field_errors }}</td></tr>
+                    {% endif %}
+                    <tr>
+                        {% for item in result %}{{ item }}{% endfor %}
+                        {% include 'unfold/helpers/actions_row.html' with actions=actions_row instance_pk=result.instance_pk %}
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}

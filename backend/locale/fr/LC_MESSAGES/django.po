@@ -1,0 +1,431 @@
+# Traduction française des textes du thème Unfold (django-unfold 0.42 n'en a pas).
+# Les textes de Django lui-même sont déjà traduits : seuls ceux d'Unfold sont ici.
+# Après une modification : python backend/locale/compile.py (écrit django.mo).
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: fr\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Action"
+msgstr "Action"
+
+msgid "Add"
+msgstr "Ajouter"
+
+msgid "Add another %(model)s"
+msgstr "Ajouter : %(model)s"
+
+msgid "Add new item"
+msgstr "Ajouter un élément"
+
+msgid "All"
+msgstr "Tout"
+
+msgid "All applications"
+msgstr "Toutes les pages"
+
+msgid "Apply Filters"
+msgstr "Appliquer les filtres"
+
+msgid "By %(filter_title)s"
+msgstr "Par %(filter_title)s"
+
+msgid "Change"
+msgstr "Modifier"
+
+msgid "Change History"
+msgstr "Historique des modifications"
+
+msgid "Change password"
+msgstr "Modifier le mot de passe"
+
+msgid "Change reason"
+msgstr "Motif de la modification"
+
+msgid "Change selected %(model)s"
+msgstr "Modifier : %(model)s"
+
+msgid "Changed by"
+msgstr "Modifié par"
+
+msgid "Changes"
+msgstr "Modifications"
+
+msgid "Choose file to upload"
+msgstr "Choisir un fichier"
+
+msgid "Clear all filters"
+msgstr "Effacer les filtres"
+
+msgid "Clear selection"
+msgstr "Annuler la sélection"
+
+msgid "Click here to select the objects across all pages"
+msgstr "Cliquez ici pour sélectionner les éléments de toutes les pages"
+
+msgid "Close"
+msgstr "Fermer"
+
+msgid "Comment"
+msgstr "Commentaire"
+
+msgid "Confirm import"
+msgstr "Confirmer l’import"
+
+msgid "Dark"
+msgstr "Sombre"
+
+msgid "Date"
+msgstr "Date"
+
+msgid "Date from"
+msgstr "Du"
+
+msgid "Date to"
+msgstr "Au"
+
+msgid "Date/time"
+msgstr "Date et heure"
+
+msgid "Delete"
+msgstr "Supprimer"
+
+msgid "Delete multiple objects"
+msgstr "Supprimer plusieurs éléments"
+
+msgid "Delete selected %(model)s"
+msgstr "Supprimer : %(model)s"
+
+msgid "Delete?"
+msgstr "Supprimer ?"
+
+msgid "Edit"
+msgstr "Modifier"
+
+msgid "Enter a username and password."
+msgstr "Saisissez une adresse e-mail et un mot de passe."
+
+msgid "Enter an URL"
+msgstr "Saisissez une adresse"
+
+msgid "Errors"
+msgstr "Erreurs"
+
+msgid "Export"
+msgstr "Exporter"
+
+msgid "False"
+msgstr "Non"
+
+msgid "Filter"
+msgstr "Filtrer"
+
+msgid "Filter navigation items"
+msgstr "Rechercher une page"
+
+msgid "Filters"
+msgstr "Filtres"
+
+msgid "Forgotten your password or username?"
+msgstr "Mot de passe oublié ?"
+
+msgid "From"
+msgstr "Du"
+
+msgid "General"
+msgstr "Général"
+
+msgid "Group"
+msgstr "Groupe"
+
+msgid "Group permissions"
+msgstr "Droits du groupe"
+
+msgid "Hide counts"
+msgstr "Masquer les nombres"
+
+msgid "History"
+msgstr "Historique"
+
+msgid "Home"
+msgstr "Accueil"
+
+msgid "Image preview"
+msgstr "Aperçu de l’image"
+
+msgid "Import"
+msgstr "Importer"
+
+msgid "Light"
+msgstr "Clair"
+
+msgid "Link"
+msgstr "Lien"
+
+msgid "Log in"
+msgstr "Se connecter"
+
+msgid "Log in again"
+msgstr "Se reconnecter"
+
+msgid "Log out"
+msgstr "Déconnexion"
+
+msgid "Manage group"
+msgstr "Gérer le groupe"
+
+msgid "Manage user"
+msgstr "Gérer le compte"
+
+msgid "Menu"
+msgstr "Menu"
+
+msgid "More actions"
+msgstr "Plus d’actions"
+
+msgid "New"
+msgstr "Nouveau"
+
+msgid "No, take me back"
+msgstr "Non, revenir en arrière"
+
+msgid "Non field specific"
+msgstr "Général"
+
+msgid "None"
+msgstr "Aucun"
+
+msgid "Not enough data."
+msgstr "Pas assez de données."
+
+msgid "Object"
+msgstr "Élément"
+
+msgid "Object permissions"
+msgstr "Droits sur l’élément"
+
+msgid "Objects"
+msgstr "Éléments"
+
+msgid "Please correct the error below."
+msgstr "Corrigez l’erreur ci-dessous."
+
+msgid "Please correct the errors below."
+msgstr "Corrigez les erreurs ci-dessous."
+
+msgid "Recent actions"
+msgstr "Actions récentes"
+
+msgid "Remove"
+msgstr "Retirer"
+
+msgid "Remove from sorting"
+msgstr "Retirer du tri"
+
+msgid "Return to site"
+msgstr "Retour au site"
+
+msgid "Revert"
+msgstr "Rétablir"
+
+msgid "Row"
+msgstr "Ligne"
+
+msgid "Run"
+msgstr "Appliquer"
+
+msgid "Run the selected action"
+msgstr "Appliquer l’action choisie"
+
+msgid "Save"
+msgstr "Enregistrer"
+
+msgid "Save and add another"
+msgstr "Enregistrer et en ajouter un autre"
+
+msgid "Save and continue editing"
+msgstr "Enregistrer et continuer"
+
+msgid "Save and view"
+msgstr "Enregistrer et voir"
+
+msgid "Save as new"
+msgstr "Enregistrer comme nouveau"
+
+msgid "Search apps and models..."
+msgstr "Rechercher une page"
+
+msgid "Select action"
+msgstr "Choisir une action"
+
+msgid "Select action to run"
+msgstr "Choisir une action à appliquer"
+
+msgid "Select all objects on this page for an action"
+msgstr "Tout sélectionner sur cette page"
+
+msgid "Select all rows"
+msgstr "Tout sélectionner"
+
+msgid "Select all %(total_count)s %(module_name)s"
+msgstr "Sélectionner les %(total_count)s %(module_name)s"
+
+msgid "Select currency"
+msgstr "Choisir la devise"
+
+msgid "Select record"
+msgstr "Choisir"
+
+msgid "Select value"
+msgstr "Choisir une valeur"
+
+msgid "Show all"
+msgstr "Tout afficher"
+
+msgid "Show counts"
+msgstr "Afficher les nombres"
+
+msgid "Skipped"
+msgstr "Ignoré"
+
+msgid "Some rows failed to validate"
+msgstr "Certaines lignes contiennent des erreurs"
+
+msgid "Sorting priority: %(priority_number)s"
+msgstr "Ordre de tri : %(priority_number)s"
+
+msgid "Submit"
+msgstr "Valider"
+
+msgid "Summary"
+msgstr "Résumé"
+
+msgid "System"
+msgstr "Système"
+
+msgid "Thanks for spending some quality time with the web site today."
+msgstr "Merci et à bientôt."
+
+msgid "This object doesn't have a change history."
+msgstr "Cet élément n’a pas encore d’historique."
+
+msgid "This object doesn’t have a change history. It probably wasn’t added via this admin site."
+msgstr "Cet élément n’a pas encore d’historique."
+
+msgid "Time"
+msgstr "Heure"
+
+msgid "To"
+msgstr "Au"
+
+msgid "Toggle sorting"
+msgstr "Inverser le tri"
+
+msgid "True"
+msgstr "Oui"
+
+msgid "Type to search"
+msgstr "Rechercher…"
+
+msgid "Unknown"
+msgstr "Inconnu"
+
+msgid "Unknown content"
+msgstr "Contenu inconnu"
+
+msgid "Update"
+msgstr "Mettre à jour"
+
+msgid "User"
+msgstr "Compte"
+
+msgid "User permissions"
+msgstr "Droits du compte"
+
+msgid "Value"
+msgstr "Valeur"
+
+msgid "View"
+msgstr "Voir"
+
+msgid "View on site"
+msgstr "Voir sur le site"
+
+msgid "View selected %(model)s"
+msgstr "Voir : %(model)s"
+
+msgid "View site"
+msgstr "Voir le site"
+
+msgid "Welcome back to"
+msgstr "Bon retour sur"
+
+msgid "Welcome,"
+msgstr "Bienvenue,"
+
+msgid "Yes, I’m sure"
+msgstr "Oui, confirmer"
+
+msgid "You don’t have permission to view or edit anything."
+msgstr "Ce compte n’a accès à aucune page."
+
+msgid "You have been successfully logged out from the administration"
+msgstr "Votre session de l’administration est fermée."
+
+msgid "Your password was changed."
+msgstr "Votre mot de passe a été modifié."
+
+msgid "%(full_result_count)s total"
+msgstr "%(full_result_count)s au total"
+
+msgid "Bold"
+msgstr "Gras"
+
+msgid "Italic"
+msgstr "Italique"
+
+msgid "Underlined"
+msgstr "Souligné"
+
+msgid "Strike"
+msgstr "Barré"
+
+msgid "Quote"
+msgstr "Citation"
+
+msgid "Heading"
+msgstr "Titre"
+
+msgid "Paragraph"
+msgstr "Paragraphe"
+
+msgid "Ordered list"
+msgstr "Liste numérotée"
+
+msgid "Unordered list"
+msgstr "Liste à puces"
+
+msgid "Indent increase"
+msgstr "Augmenter le retrait"
+
+msgid "Indent decrease"
+msgstr "Diminuer le retrait"
+
+msgid "Undo"
+msgstr "Annuler"
+
+msgid "Redo"
+msgstr "Rétablir"
+
+msgid "Unlink"
+msgstr "Retirer le lien"
+
+msgid "Line number"
+msgstr "Numéro de ligne"
+
+msgid "Record picture"
+msgstr "Prendre une photo"
+
+msgid "and"
+msgstr "et"

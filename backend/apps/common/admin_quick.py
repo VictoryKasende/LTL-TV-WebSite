@@ -165,10 +165,10 @@ class PublishQuickActionsMixin(QuickActionsMixin):
     def run_quick_action(self, request, obj, key):
         if key == 'publish':
             obj.publish()
-            return f'{self.publish_noun} publié.'
+            return f'{self.publish_noun} : publication faite.'
         obj.status = obj.Status.DRAFT
         obj.save(update_fields=['status'])
-        return f'{self.publish_noun} repassé en brouillon.'
+        return f'{self.publish_noun} : repassé en brouillon.'
 
     def quick_status(self, obj):
         from django.utils import timezone

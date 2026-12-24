@@ -196,6 +196,8 @@ LANGUAGE_CODE = 'fr-fr'
 # saisit les dates dans ce fuseau. La base, elle, stocke toujours en UTC.
 TIME_ZONE = 'Africa/Lubumbashi'
 USE_I18N = True
+# Traduction française des textes du thème Unfold (locale/fr, voir locale/compile.py).
+LOCALE_PATHS = [BASE_DIR / 'locale']
 USE_TZ = True
 
 # ---------------------------------------------------------------------------

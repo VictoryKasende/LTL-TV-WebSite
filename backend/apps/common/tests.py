@@ -198,7 +198,7 @@ class QuickActionsTests(TestCase):
         html = r.content.decode()
         self.assertIn(f'id="ltl-quick-article-{a.pk}"', html)
         self.assertIn('Publié', html)
-        self.assertIn('Article publié.', html)       # message de confirmation
+        self.assertIn('Article : publication faite.', html)  # message de confirmation
         self.assertIn('id="ltl-badge-audience"', html)  # pastilles du menu à jour
 
         self.client.post(f'/admin/articles/article/{a.pk}/rapide/unpublish/')
@@ -300,3 +300,67 @@ class StaticVersionTests(TestCase):
         self.assertRegex(html, r'/static/admin/ltl-admin\.css\?v=[0-9a-f]{10}')
         self.assertRegex(html, r'/static/admin/ltl-admin\.js\?v=[0-9a-f]{10}')
         self.assertTrue(re.search(r'ltl-admin\.css\?v=(?!0")', html))
+
+
+class AdminLogoutPageTests(TestCase):
+    """La page affichée après la déconnexion a le style de la page de connexion."""
+
+    def test_logout_page_is_styled_and_in_french(self):
+        from django.test import Client
+        root = User.objects.create_superuser(username='root', email='root@ltltv.com', password='x')
+        client = Client()
+        client.force_login(root)
+        r = client.post('/admin/logout/')
+        self.assertEqual(r.status_code, 200)
+        html = r.content.decode()
+        for text in ('À bientôt', 'Se reconnecter', 'ltl-login-brand', 'Tout LTL TV au même endroit'):
+            self.assertIn(text, html)
+        self.assertNotIn('successfully logged out', html)
+        self.assertRegex(html, r'/static/admin/ltl-admin\.css\?v=')
+        # Toujours une vraie déconnexion.
+        self.assertEqual(client.get('/admin/').status_code, 302)
+
+
+class AdminListPageTests(TestCase):
+    """Listes de l'admin : recherche, filtres en listes déroulantes, actions groupées, en français."""
+
+    def setUp(self):
+        from django.test import Client
+        self.root = User.objects.create_superuser(username='root', email='root@ltltv.com', password='x')
+        self.client = Client()
+        self.client.force_login(self.root)
+
+    def test_list_page_is_french_and_has_the_list_wrapper(self):
+        from apps.articles.models import Article
+        Article.objects.create(title='Un article', content_md='x')
+        html = self.client.get('/admin/articles/article/').content.decode()
+        for text in ('id="ltl-list"', 'name="q"', 'Rechercher dans les articles', 'data-ltl-filter',
+                     'id="ltl-bulkbar"', 'Choisir une action', 'Appliquer'):
+            self.assertIn(text, html)
+        for english in ('Type to search', 'Select action', '>Filters<', '>Run<'):
+            self.assertNotIn(english, html)
+
+    def test_search_filters_the_list(self):
+        from apps.articles.models import Article
+        Article.objects.create(title='Noël à Kinshasa', content_md='x')
+        Article.objects.create(title='Pâques', content_md='x')
+        html = self.client.get('/admin/articles/article/', {'q': 'Noël'}).content.decode()
+        self.assertIn('Noël à Kinshasa', html)
+        self.assertNotIn('Pâques', html)
+        self.assertIn('Tout effacer', html)
+
+    def test_empty_search_shows_a_friendly_message(self):
+        html = self.client.get('/admin/articles/article/', {'q': 'introuvable'}).content.decode()
+        self.assertIn('Aucun résultat', html)
+
+    def test_bulk_action_redirects_back_to_the_list_with_a_message(self):
+        from apps.articles.models import Article
+        a = Article.objects.create(title='Brouillon', content_md='x')
+        r = self.client.post('/admin/articles/article/', {
+            'action': 'archive_selected', '_selected_action': [a.pk], 'index': 0,
+        }, follow=True)
+        html = r.content.decode()
+        self.assertIn('id="ltl-list"', html)
+        self.assertIn('data-ltl-flashes', html)  # le message part en bas à droite
+        a.refresh_from_db()
+        self.assertEqual(a.status, Article.Status.ARCHIVED)

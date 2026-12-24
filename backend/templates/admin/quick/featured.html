@@ -7,6 +7,8 @@
             aria-label="Mis en avant"
             hx-post="{{ url }}"
             hx-target="#{{ cell_id }}"
+            hx-select="#{{ cell_id }}"
+            hx-indicator="this"
             hx-swap="outerHTML">
         <span class="ltl-switch-knob"></span>
     </button>
