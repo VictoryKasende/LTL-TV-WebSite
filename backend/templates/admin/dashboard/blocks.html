@@ -1,15 +1,36 @@
-{% load i18n %}
+{% load i18n ltl_admin %}
 {# Blocs du tableau de bord. Rendus dans admin/index.html au chargement, puis #}
 {# renvoyés toutes les 30 s par dashboard_blocks_view (htmx), sans recharger. #}
+{# Les données viennent de apps/dashboard/home.py, selon les droits de chacun. #}
 <header class="ltl-dash-head">
     <div>
-        <p class="ltl-dash-date">{{ ltl_today|date:"l j F"|capfirst }}</p>
+        <p class="ltl-dash-date">{{ ltl_today|date:"l j F Y"|capfirst }}</p>
         <h1 class="ltl-dash-hello">Bonjour {{ ltl_first_name }}</h1>
     </div>
     <div class="ltl-dash-head-actions">
-        <a href="/" class="ltl-btn-ghost" target="_blank" rel="noopener">Voir le site</a>
+        <a href="/" class="ltl-btn-ghost" target="_blank" rel="noopener">
+            <span class="material-symbols-outlined" aria-hidden="true">open_in_new</span>Voir le site
+        </a>
     </div>
 </header>
+
+{% if ltl_figures %}
+<section class="ltl-dash-section" aria-labelledby="ltl-figures">
+    <h2 id="ltl-figures" class="ltl-dash-kicker">Le site en chiffres</h2>
+    <div class="ltl-figures">
+        {% for f in ltl_figures %}
+            <a href="{{ f.link }}" class="ltl-figure">
+                <span class="ltl-figure-icon material-symbols-outlined" aria-hidden="true">{{ f.icon }}</span>
+                <span class="ltl-figure-value">{{ f.value|ltl_number }}</span>
+                <span class="ltl-figure-label">{{ f.label }}</span>
+                <span class="ltl-figure-delta{% if f.delta %} is-up{% endif %}">
+                    {% if f.delta is not None %}{% if f.delta %}+{{ f.delta }}{% else %}Aucun nouveau{% endif %} {{ f.delta_label }}{% else %}{{ f.delta_label|capfirst }}{% endif %}
+                </span>
+            </a>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
 
 <section class="ltl-dash-section" aria-labelledby="ltl-todo">
     <h2 id="ltl-todo" class="ltl-dash-kicker">À traiter maintenant</h2>
@@ -35,10 +56,78 @@
     {% endif %}
 </section>
 
-{% if ltl_on_air is not None or ltl_health is not None %}
+{% if ltl_chart %}
+<section class="ltl-panel ltl-panel-pad" aria-labelledby="ltl-chart">
+    <div class="ltl-chart-head">
+        <h2 id="ltl-chart" class="ltl-panel-title">Publications des {{ ltl_chart.weeks }} dernières semaines</h2>
+        <div class="ltl-chart-legend">
+            {% if ltl_chart.episodes is not None %}<span><span class="ltl-legend-dot is-episode" aria-hidden="true"></span>Épisodes <strong>{{ ltl_chart.episodes }}</strong></span>{% endif %}
+            {% if ltl_chart.articles is not None %}<span><span class="ltl-legend-dot is-article" aria-hidden="true"></span>Articles <strong>{{ ltl_chart.articles }}</strong></span>{% endif %}
+        </div>
+    </div>
+    {% if not ltl_chart.episodes and not ltl_chart.articles %}
+        <p class="ltl-chart-empty">Rien n’a été publié sur cette période.</p>
+    {% endif %}
+    <div class="ltl-chart" role="img" aria-label="Épisodes et articles publiés chaque semaine depuis {{ ltl_chart.weeks }} semaines">
+        {% for b in ltl_chart.bars %}
+            <div class="ltl-chart-col{% if b.is_current %} is-current{% endif %}" title="Semaine du {{ b.label }} : {{ b.episodes }} épisode(s), {{ b.articles }} article(s)">
+                <span class="ltl-chart-total">{% if b.total %}{{ b.total }}{% endif %}</span>
+                <div class="ltl-chart-bar">
+                    {% if b.e_pct %}<span class="ltl-chart-seg is-episode" style="height: {{ b.e_pct }}%"></span>{% endif %}
+                    {% if b.a_pct %}<span class="ltl-chart-seg is-article" style="height: {{ b.a_pct }}%"></span>{% endif %}
+                </div>
+                <span class="ltl-chart-label">{% if b.is_current %}Cette sem.{% else %}{{ b.label }}{% endif %}</span>
+            </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
+{% if ltl_top.episodes is not None or ltl_top.articles is not None %}
+<div class="ltl-dash-row">
+    {% if ltl_top.episodes is not None %}
+        <section class="ltl-panel ltl-grow-1 ltl-panel-pad" aria-labelledby="ltl-top-episodes">
+            <h2 id="ltl-top-episodes" class="ltl-panel-title">Épisodes les plus regardés</h2>
+            {% for r in ltl_top.episodes %}
+                <a href="{{ r.link }}" class="ltl-rank">
+                    <span class="ltl-rank-n">{{ forloop.counter }}</span>
+                    <span class="ltl-rank-body">
+                        <span class="ltl-rank-title">{{ r.title }}</span>
+                        <span class="ltl-muted">{{ r.subtitle }}</span>
+                        <span class="ltl-rank-meter"><span style="width: {{ r.pct }}%"></span></span>
+                    </span>
+                    <span class="ltl-rank-views"><strong>{{ r.views|ltl_number }}</strong> vue{{ r.views|pluralize }}</span>
+                </a>
+            {% empty %}
+                <p class="ltl-empty" style="padding: 8px 0 0">Aucun épisode publié.</p>
+            {% endfor %}
+        </section>
+    {% endif %}
+    {% if ltl_top.articles is not None %}
+        <section class="ltl-panel ltl-grow-1 ltl-panel-pad" aria-labelledby="ltl-top-articles">
+            <h2 id="ltl-top-articles" class="ltl-panel-title">Articles les plus lus</h2>
+            {% for r in ltl_top.articles %}
+                <a href="{{ r.link }}" class="ltl-rank">
+                    <span class="ltl-rank-n">{{ forloop.counter }}</span>
+                    <span class="ltl-rank-body">
+                        <span class="ltl-rank-title">{{ r.title }}</span>
+                        <span class="ltl-muted">{{ r.subtitle }}</span>
+                        <span class="ltl-rank-meter"><span style="width: {{ r.pct }}%"></span></span>
+                    </span>
+                    <span class="ltl-rank-views"><strong>{{ r.views|ltl_number }}</strong> vue{{ r.views|pluralize }}</span>
+                </a>
+            {% empty %}
+                <p class="ltl-empty" style="padding: 8px 0 0">Aucun article publié.</p>
+            {% endfor %}
+        </section>
+    {% endif %}
+</div>
+{% endif %}
+
+{% if ltl_on_air is not None or ltl_pushes is not None %}
 <div class="ltl-dash-row">
     {% if ltl_on_air is not None %}
-        <section class="ltl-panel ltl-grow-2" aria-labelledby="ltl-air">
+        <section class="ltl-panel ltl-grow-1" aria-labelledby="ltl-air">
             <div class="ltl-panel-head">
                 <h2 id="ltl-air">Aujourd'hui à l'antenne</h2>
                 <a href="/admin/planning/broadcast/?air_date__day={{ ltl_on_air.date.day }}&amp;air_date__month={{ ltl_on_air.date.month }}&amp;air_date__year={{ ltl_on_air.date.year }}">Ouvrir le planning</a>
@@ -47,10 +136,9 @@
                 <div class="ltl-table-wrap">
                     <table class="ltl-table">
                         <thead><tr>
-                            <th scope="col" style="width: 16%">Quand</th>
-                            <th scope="col" style="width: 38%">Émission ou événement</th>
-                            <th scope="col" style="width: 24%">Orateur</th>
-                            <th scope="col" style="width: 22%">État</th>
+                            <th scope="col" style="width: 18%">Quand</th>
+                            <th scope="col" style="width: 42%">Émission ou événement</th>
+                            <th scope="col" style="width: 40%">État</th>
                         </tr></thead>
                         <tbody>
                             {% for r in ltl_on_air.rows %}
@@ -61,11 +149,10 @@
                                             <span class="ltl-swatch" style="background: {{ r.color }}" aria-hidden="true"></span>
                                             <span>
                                                 <span class="ltl-strong">{{ r.title }}</span>
-                                                <span class="ltl-muted">{{ r.subtitle }}</span>
+                                                <span class="ltl-muted">{{ r.who }}</span>
                                             </span>
                                         </a>
                                     </td>
-                                    <td>{{ r.who }}</td>
                                     <td><span class="ltl-chip ltl-chip-sm" style="background: {{ r.bg }}; color: {{ r.ink }}">{{ r.state }}</span></td>
                                 </tr>
                             {% endfor %}
@@ -78,24 +165,8 @@
         </section>
     {% endif %}
 
-    {% if ltl_health is not None %}
-        <section class="ltl-panel ltl-grow-1 ltl-panel-pad" aria-labelledby="ltl-health">
-            <h2 id="ltl-health" class="ltl-panel-title">État du système</h2>
-            {% for h in ltl_health %}
-                <div class="ltl-health-row">
-                    <span class="ltl-dot" style="background: {{ h.dot }}" aria-hidden="true"></span>
-                    <span class="ltl-health-label">{{ h.label }}</span>
-                    <span class="ltl-muted ltl-right">{{ h.detail }}</span>
-                </div>
-            {% endfor %}
-        </section>
-    {% endif %}
-</div>
-{% endif %}
-
-<div class="ltl-dash-row">
     {% if ltl_pushes is not None %}
-        <section class="ltl-panel ltl-grow-3" aria-labelledby="ltl-push">
+        <section class="ltl-panel ltl-grow-1" aria-labelledby="ltl-push">
             <div class="ltl-panel-head">
                 <h2 id="ltl-push">Dernières notifications envoyées</h2>
                 <a href="/admin/notifications/pushcampaign/add/">Nouvelle notification</a>
@@ -104,8 +175,8 @@
                 <div class="ltl-table-wrap">
                     <table class="ltl-table">
                         <thead><tr>
-                            <th scope="col" style="width: 52%">Notification</th>
-                            <th scope="col" style="width: 20%">Envoyée</th>
+                            <th scope="col" style="width: 50%">Notification</th>
+                            <th scope="col" style="width: 22%">Envoyée</th>
                             <th scope="col" style="width: 28%">Reçue</th>
                         </tr></thead>
                         <tbody>
@@ -133,8 +204,27 @@
             {% endif %}
         </section>
     {% endif %}
+</div>
+{% endif %}
 
-    <section class="ltl-panel ltl-grow-2 ltl-panel-pad" aria-labelledby="ltl-activity">
+<div class="ltl-dash-row">
+    {% if ltl_latest %}
+        <section class="ltl-panel ltl-grow-1 ltl-panel-pad" aria-labelledby="ltl-latest">
+            <h2 id="ltl-latest" class="ltl-panel-title">Dernières publications</h2>
+            {% for i in ltl_latest %}
+                <a href="{{ i.link }}" class="ltl-latest">
+                    <span class="ltl-latest-icon material-symbols-outlined" aria-hidden="true">{{ i.icon }}</span>
+                    <span class="ltl-rank-body">
+                        <span class="ltl-rank-title">{{ i.title }}</span>
+                        <span class="ltl-muted">{{ i.kind }}{% if i.subtitle %} · {{ i.subtitle }}{% endif %}</span>
+                    </span>
+                    <span class="ltl-muted ltl-right">{{ i.when }}</span>
+                </a>
+            {% endfor %}
+        </section>
+    {% endif %}
+
+    <section class="ltl-panel ltl-grow-1 ltl-panel-pad" aria-labelledby="ltl-activity">
         <h2 id="ltl-activity" class="ltl-panel-title">Activité récente</h2>
         {% for a in ltl_activity %}
             <div class="ltl-activity-row">

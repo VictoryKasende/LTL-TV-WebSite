@@ -156,7 +156,8 @@ class AdminHomeTests(TestCase):
         html = self.client.get('/admin/').content.decode()
         for text in ('Bonjour Victory', 'À traiter maintenant', 'Article(s) en brouillon',
                      'Message(s) de contact sans réponse', "Aujourd'hui à l'antenne",
-                     'État du système', 'Dernières notifications envoyées', 'Activité récente',
+                     'Le site en chiffres', 'Épisodes publiés', 'Publications des 12 dernières semaines',
+                     'Dernières notifications envoyées', 'Activité récente',
                      'hx-get="/admin/tableau-de-bord/blocs/"'):
             self.assertIn(text, html.replace('&#x27;', "'"))
         # Au premier chargement, les pastilles ne sont pas dupliquées.
@@ -185,30 +186,12 @@ class AdminHomeTests(TestCase):
         Article.objects.create(title='Brouillon', content_md='x')
         ContactMessage.objects.create(name='Alice', email='a@x.com', message='hi')
         ctx = home.dashboard_context(request)
-        self.assertIsNone(ctx['ltl_health'])
+        self.assertNotIn('ltl_health', ctx)
+        self.assertEqual([c['label'] for c in ctx['ltl_figures']],
+                         ['Épisodes publiés', 'Articles publiés', 'Vues au total'])
         self.assertIsNone(ctx['ltl_on_air'])
         self.assertIsNone(ctx['ltl_pushes'])
         self.assertEqual([t['space'] for t in ctx['ltl_todos']], ['Publier'])
-
-    def test_queue_health_follows_the_heartbeat(self):
-        from django.core.cache import cache
-        from django.test import RequestFactory
-        from . import home
-        request = RequestFactory().get('/admin/')
-        request.user = self.root
-        queue = lambda: home.health(request)[0]  # noqa: E731
-        self.assertEqual(queue()['state'], 'warn')
-        cache.set(home.HEARTBEAT_KEY, timezone.now(), None)
-        self.assertEqual(queue()['state'], 'ok')
-        cache.set(home.HEARTBEAT_KEY, timezone.now() - timedelta(minutes=10), None)
-        self.assertEqual(queue()['state'], 'danger')
-
-    def test_campaign_sweep_writes_the_heartbeat(self):
-        from django.core.cache import cache
-        from apps.notifications.tasks import dispatch_due_campaigns
-        from . import home
-        dispatch_due_campaigns()
-        self.assertIsNotNone(cache.get(home.HEARTBEAT_KEY))
 
     def test_today_on_air_lists_broadcasts_and_unassigned_tasks(self):
         from django.test import RequestFactory
@@ -224,3 +207,42 @@ class AdminHomeTests(TestCase):
         self.assertEqual(air['rows'][0]['state'], '1 tâche(s) ouverte(s)')
         planning = [t for t in home.todos(request) if t['space'] == 'Planning']
         self.assertEqual(planning[0]['n'], 1)
+
+
+class DashboardFiguresTests(TestCase):
+    """Chiffres, graphique et palmarès du tableau de bord."""
+
+    def setUp(self):
+        from django.test import RequestFactory
+        self.request = RequestFactory().get('/admin/')
+        self.request.user = User.objects.create_superuser(username='root', email='root@ltltv.com', password='x')
+
+    def test_figures_count_published_content_and_this_month(self):
+        from . import home
+        past = timezone.now() - timedelta(days=60)
+        Article.objects.create(title='Ancien', content_md='x', status=Article.Status.PUBLISHED, published_at=past)
+        Article.objects.create(title='Récent', content_md='x', status=Article.Status.PUBLISHED,
+                               published_at=timezone.now(), view_count=40)
+        Article.objects.create(title='Brouillon', content_md='x')
+        figures = {c['label']: c for c in home.key_figures(self.request)}
+        self.assertEqual(figures['Articles publiés']['value'], 2)
+        self.assertEqual(figures['Articles publiés']['delta'], 1)
+        self.assertEqual(figures['Vues au total']['value'], 40)
+
+    def test_chart_buckets_this_week(self):
+        from . import home
+        Article.objects.create(title='Cette semaine', content_md='x', status=Article.Status.PUBLISHED,
+                               published_at=timezone.now())
+        chart = home.publications_by_week(self.request)
+        self.assertEqual(len(chart['bars']), 12)
+        self.assertTrue(chart['bars'][-1]['is_current'])
+        self.assertEqual(chart['bars'][-1]['articles'], 1)
+        self.assertEqual(chart['articles'], 1)
+
+    def test_most_viewed_orders_by_views(self):
+        from . import home
+        Article.objects.create(title='Peu lu', content_md='x', status='published', published_at=timezone.now(), view_count=3)
+        Article.objects.create(title='Très lu', content_md='x', status='published', published_at=timezone.now(), view_count=90)
+        top = home.most_viewed(self.request)
+        self.assertEqual([a['title'] for a in top['articles']], ['Très lu', 'Peu lu'])
+        self.assertEqual(top['articles'][0]['pct'], 100)

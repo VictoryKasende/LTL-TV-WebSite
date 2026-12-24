@@ -1,0 +1,15 @@
+{% load unfold %}
+{# Une section de fiche = une carte (titre, explication, champs). #}
+<fieldset class="module ltl-section{% if fieldset.classes %} {{ fieldset.classes }}{% endif %}"{% if fieldset.name %} id="section-{{ fieldset.name|slugify }}"{% endif %} {% if stacked != 1 %}x-show="activeTab == 'general'"{% endif %}>
+    {% if fieldset.name and "tab" not in fieldset.classes %}
+        <h2 class="ltl-section-title">{{ fieldset.name }}</h2>
+    {% endif %}
+    {% if fieldset.description %}
+        <div class="ltl-section-description">{{ fieldset.description|safe }}</div>
+    {% endif %}
+    <div class="aligned ltl-section-body">
+        {% for line in fieldset %}
+            {% include "unfold/helpers/fieldset_row.html" %}
+        {% endfor %}
+    </div>
+</fieldset>

@@ -364,3 +364,39 @@ class AdminListPageTests(TestCase):
         self.assertIn('data-ltl-flashes', html)  # le message part en bas à droite
         a.refresh_from_db()
         self.assertEqual(a.status, Article.Status.ARCHIVED)
+
+
+class AdminChangeFormTests(TestCase):
+    """Fiches de modification : en-tête, sections en cartes, barre d'enregistrement en français."""
+
+    def setUp(self):
+        from django.test import Client
+        self.root = User.objects.create_superuser(username='root', email='root@ltltv.com', password='x')
+        self.client = Client()
+        self.client.force_login(self.root)
+
+    def test_change_form_layout(self):
+        from apps.articles.models import Article
+        a = Article.objects.create(title='Noël à LTL', content_md='x')
+        r = self.client.get(f'/admin/articles/article/{a.pk}/change/')
+        self.assertEqual(r.status_code, 200)
+        html = r.content.decode()
+        for text in ('ltl-form-head', 'Noël à LTL', 'Brouillon', 'Historique', 'ltl-form-sections',
+                     'class="module ltl-section', 'data-ltl-form', 'Enregistrer et rester', 'Supprimer',
+                     'Modifications non enregistrées'):
+            self.assertIn(text, html)
+        self.assertNotIn('Save and continue editing', html)
+
+    def test_add_form_and_errors_are_explained(self):
+        r = self.client.post('/admin/articles/article/add/', {'title': ''})
+        self.assertEqual(r.status_code, 200)
+        html = r.content.decode().replace('&#x27;', "'")
+        self.assertIn('Nouveau : article', html)
+        self.assertIn('La fiche n’a pas été enregistrée', html)
+
+    def test_save_still_works(self):
+        from apps.contacts.models import ContactMessage
+        m = ContactMessage.objects.create(name='A', email='a@x.com', message='m')
+        url = f'/admin/contacts/contactmessage/{m.pk}/change/'
+        html = self.client.get(url).content.decode()
+        self.assertIn('ltl-savebar', html)

@@ -148,11 +148,6 @@ def dispatch_due_campaigns() -> str:
     from .models import PushCampaign
 
     now = timezone.now()
-    # Battement de cœur : le tableau de bord de l'admin s'en sert pour dire
-    # si la file d'envoi tourne (apps.dashboard.home.health).
-    from django.core.cache import cache
-    cache.set('ltl:heartbeat:beat', now, None)
-
     oldest = now - MISSED_AFTER
     due = PushCampaign.objects.filter(
         Q(status=PushCampaign.Status.SCHEDULED, scheduled_at__lte=now, scheduled_at__gte=oldest)

@@ -1,0 +1,156 @@
+{% extends "admin/base_site.html" %}
+
+{% load i18n admin_urls static admin_modify ltl_admin %}
+
+{# Fiche de modification de l'administration LTL TV (toutes les tables).       #}
+{# En-tête clair, sections en cartes, navigation entre sections, barre         #}
+{# d'enregistrement en bas (Ctrl + S). Styles : #ltl-form dans ltl-admin.css.  #}
+
+{% block extrahead %}{{ block.super }}
+    <script src="{% url 'admin:jsi18n' %}"></script>
+    {{ media }}
+{% endblock %}
+
+{% block title %}{% if add %}Nouveau : {{ opts.verbose_name|lower }}{% else %}{{ original|truncatechars:60 }}{% endif %} | {{ opts.verbose_name_plural|capfirst }} | {{ site_title }}{% endblock %}
+
+{% block bodyclass %}{{ block.super }} app-{{ opts.app_label }} model-{{ opts.model_name }} change-form{% endblock %}
+
+{% if not is_popup %}
+    {% block breadcrumbs %}
+        <div class="px-4 lg:px-8">
+            <div class="container mb-6 mx-auto -my-3">
+                <ul class="flex flex-wrap">
+                    {% url 'admin:index' as link %}
+                    {% include 'unfold/helpers/breadcrumb_item.html' with link=link name='Accueil' %}
+                    {% if has_view_permission %}
+                        {% url opts|admin_urlname:'changelist' as link %}
+                        {% include 'unfold/helpers/breadcrumb_item.html' with link=link name=opts.verbose_name_plural|capfirst %}
+                    {% else %}
+                        {% include 'unfold/helpers/breadcrumb_item.html' with link='' name=opts.verbose_name_plural|capfirst %}
+                    {% endif %}
+                    {% if add %}
+                        {% include 'unfold/helpers/breadcrumb_item.html' with link='' name='Nouveau' %}
+                    {% else %}
+                        {% include 'unfold/helpers/breadcrumb_item.html' with link='' name=original|truncatewords:'12' %}
+                    {% endif %}
+                </ul>
+            </div>
+        </div>
+    {% endblock %}
+{% endif %}
+
+{# Historique, « Voir sur le site » et « + » sont dans l'en-tête de la fiche. #}
+{% block nav-global %}{% endblock %}
+{% block nav-global-side %}{% endblock %}
+
+{% block content %}
+<div id="content-main" class="ltl-form-page">
+    {% block form_before %}{% endblock %}
+
+    {% if not is_popup %}
+        {% ltl_object_status adminform.model_admin original as object_status %}
+        <header class="ltl-form-head">
+            <div class="ltl-form-head-main">
+                {% if has_view_permission %}
+                    {% url opts|admin_urlname:'changelist' as changelist_url %}
+                    <a href="{% add_preserved_filters changelist_url %}" class="ltl-form-back">
+                        <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>{{ opts.verbose_name_plural|capfirst }}
+                    </a>
+                {% endif %}
+                <h2 class="ltl-form-title">
+                    {% if add %}Nouveau : {{ opts.verbose_name|lower }}{% else %}{{ original|truncatechars:90 }}{% endif %}
+                </h2>
+                {% if object_status %}
+                    <span class="ltl-chip ltl-chip-sm" style="background: {{ object_status.bg }}; color: {{ object_status.ink }}">{{ object_status.label }}</span>
+                {% endif %}
+            </div>
+            {% if change and not add %}
+                <div class="ltl-form-head-actions">
+                    {% if has_absolute_url %}
+                        <a href="{% url 'admin:view_on_site' content_type_id original.pk %}" class="ltl-btn-ghost" target="_blank" rel="noopener">
+                            <span class="material-symbols-outlined" aria-hidden="true">open_in_new</span>Voir sur le site
+                        </a>
+                    {% endif %}
+                    {% url opts|admin_urlname:'history' original.pk|admin_urlquote as history_url %}
+                    <a href="{% add_preserved_filters history_url %}" class="ltl-btn-ghost">
+                        <span class="material-symbols-outlined" aria-hidden="true">history</span>Historique
+                    </a>
+                </div>
+            {% endif %}
+        </header>
+
+        {# Navigation entre les sections de la fiche (défilement en JS : Unfold se sert #}
+        {# de l'ancre de l'adresse pour ses onglets, on n'y touche donc pas). #}
+        <nav class="ltl-form-sections" aria-label="Sections de la fiche">
+            {% for fieldset in adminform %}
+                {% if fieldset.name and "tab" not in fieldset.classes %}
+                    <a href="#" data-ltl-section="section-{{ fieldset.name|slugify }}">{{ fieldset.name }}</a>
+                {% endif %}
+            {% endfor %}
+            {% for inline_admin_formset in inline_admin_formsets %}
+                <a href="#" data-ltl-section="{{ inline_admin_formset.formset.prefix }}-group">{{ inline_admin_formset.opts.verbose_name_plural|capfirst }}</a>
+            {% endfor %}
+        </nav>
+    {% endif %}
+
+    <form {% if has_file_field %}enctype="multipart/form-data" {% endif %}{% if form_url %}action="{{ form_url }}" {% endif %}method="post" id="{{ opts.model_name }}_form" class="ltl-form{% if adminform.model_admin.warn_unsaved_form %} warn-unsaved-form{% endif %}" data-ltl-form novalidate>
+        {% csrf_token %}
+
+        {% if adminform.model_admin.change_form_before_template %}
+            {% include adminform.model_admin.change_form_before_template %}
+        {% endif %}
+
+        {% block form_top %}{% endblock %}
+
+        <div>
+            {% if is_popup %}<input type="hidden" name="{{ is_popup_var }}" value="1">{% endif %}
+            {% if to_field %}<input type="hidden" name="{{ to_field_var }}" value="{{ to_field }}">{% endif %}
+
+            {% if errors %}
+                <div class="ltl-form-alert" role="alert">
+                    <span class="material-symbols-outlined" aria-hidden="true">error</span>
+                    <span>
+                        {% if errors|length == 1 %}La fiche n’a pas été enregistrée : corrigez le champ signalé en rouge.{% else %}La fiche n’a pas été enregistrée : corrigez les {{ errors|length }} champs signalés en rouge.{% endif %}
+                        {% for error in adminform.form.non_field_errors %}<br>{{ error }}{% endfor %}
+                    </span>
+                </div>
+            {% endif %}
+
+            {% block field_sets %}
+                {% for fieldset in adminform %}
+                    {% if "tab" not in fieldset.classes %}
+                        {% include 'admin/includes/fieldset.html' %}
+                    {% endif %}
+                {% endfor %}
+                {% include "unfold/helpers/fieldsets_tabs.html" %}
+            {% endblock %}
+
+            {% block after_field_sets %}{% endblock %}
+
+            {% block inline_field_sets %}
+                {% for inline_admin_formset in inline_admin_formsets %}
+                    <div class="ltl-inline-card">
+                        {% include inline_admin_formset.opts.template %}
+                    </div>
+                {% endfor %}
+            {% endblock %}
+
+            {% block after_related_objects %}{% endblock %}
+
+            {% if adminform.model_admin.change_form_after_template %}
+                {% include adminform.model_admin.change_form_after_template %}
+            {% endif %}
+
+            {% block submit_buttons_bottom %}{% submit_row %}{% endblock %}
+
+            {% block admin_change_form_document_ready %}
+                <script id="django-admin-form-add-constants" src="{% static 'admin/js/change_form.js' %}"{% if adminform and add %} data-model-name="{{ opts.model_name }}"{% endif %} async></script>
+            {% endblock %}
+
+            {% prepopulated_fields_js %}
+        </div>
+    </form>
+
+    {% block form_after %}{% endblock %}
+</div>
+{% endblock %}

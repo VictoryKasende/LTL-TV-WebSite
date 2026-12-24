@@ -1,0 +1,44 @@
+{% load i18n admin_urls %}
+{# Barre d'enregistrement de la fiche, toujours visible en bas de l'écran. #}
+<div {% if not is_popup %}id="submit-row"{% endif %} class="ltl-savebar-wrap">
+    <div class="ltl-savebar{% if is_popup %} is-popup{% endif %}" {% if not is_popup %}x-bind:class="{'is-wide': !sidebarDesktopOpen}"{% endif %}>
+        <div class="ltl-savebar-inner">
+            {% if show_delete_link and original %}
+                {% url opts|admin_urlname:'delete' original.pk|admin_urlquote as delete_url %}
+                <a href="{% add_preserved_filters delete_url %}" class="ltl-savebar-delete">
+                    <span class="material-symbols-outlined" aria-hidden="true">delete</span>Supprimer
+                </a>
+            {% endif %}
+
+            <span class="ltl-savebar-dirty" data-ltl-dirty hidden>
+                <span class="ltl-dot" aria-hidden="true"></span>Modifications non enregistrées
+            </span>
+
+            <div class="ltl-savebar-actions">
+                {% if show_close %}
+                    {% url opts|admin_urlname:'changelist' as changelist_url %}
+                    <a href="{% add_preserved_filters changelist_url %}" class="ltl-savebar-secondary">Fermer</a>
+                {% endif %}
+                {% if show_save_as_new %}
+                    <button type="submit" name="_saveasnew" class="ltl-savebar-link">Enregistrer comme nouveau</button>
+                {% endif %}
+                {% if show_save_and_add_another %}
+                    <button type="submit" name="_addanother" class="ltl-savebar-link">Enregistrer et en ajouter un autre</button>
+                {% endif %}
+                {% for action in actions_submit_line %}
+                    <button type="submit" {% if not action.attrs.name %}name="{{ action.action_name }}"{% endif %} class="ltl-savebar-secondary" {% include "unfold/helpers/attrs.html" with attrs=action.attrs %}>{{ action.description }}</button>
+                {% endfor %}
+                {% if show_save_and_continue %}
+                    <button type="submit" name="_continue" class="ltl-savebar-secondary" data-ltl-save-continue>
+                        {% if can_change %}Enregistrer et rester{% else %}Enregistrer et voir{% endif %}
+                    </button>
+                {% endif %}
+                {% if show_save %}
+                    <button type="submit" name="_save" class="ltl-savebar-primary" title="Raccourci : Ctrl + S enregistre et reste sur la fiche">
+                        <span class="material-symbols-outlined" aria-hidden="true">check</span>Enregistrer
+                    </button>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>

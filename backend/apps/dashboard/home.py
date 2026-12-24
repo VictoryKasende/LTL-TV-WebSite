@@ -9,16 +9,11 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from django.conf import settings
-from django.core.cache import cache
 from django.utils import timezone
 
 from apps.common.permissions import is_full_site_admin
 
-# Battement de cœur écrit par la tâche Celery qui passe chaque minute
-# (apps.notifications.tasks.dispatch_due_campaigns).
-HEARTBEAT_KEY = 'ltl:heartbeat:beat'
-HEARTBEAT_LATE = timedelta(minutes=3)
+PUBLISHED = 'published'
 
 TONES = {
     'warn': ('#FDEDE5', '#A8430F'),
@@ -199,56 +194,169 @@ def on_air_today(request) -> dict | None:
 
 
 # ---------------------------------------------------------------------------
-# État du système (administrateurs)
+# Le site en chiffres
 # ---------------------------------------------------------------------------
-def health(request) -> list[dict] | None:
-    if not is_full_site_admin(request.user):
+def key_figures(request) -> list[dict]:
+    """Les chiffres clés du site, avec ce qui a bougé ces 30 derniers jours."""
+    from django.db.models import Sum
+
+    from apps.articles.models import Article
+    from apps.contacts.models import ContactMessage
+    from apps.emissions.models import Episode, Series, Show
+    from apps.notifications.models import PushSubscription
+    from apps.temoignages.models import Testimonial
+
+    user = request.user
+    month_ago = timezone.now() - timedelta(days=30)
+    cards = []
+
+    def card(perm, label, value, delta, delta_label, icon, link):
+        if user.has_perm(perm):
+            cards.append({'label': label, 'value': value, 'delta': delta,
+                          'delta_label': delta_label, 'icon': icon, 'link': link})
+
+    if user.has_perm('emissions.view_episode'):
+        episodes = Episode.objects.filter(status=PUBLISHED)
+        card('emissions.view_episode', 'Épisodes publiés', episodes.count(),
+             episodes.filter(published_at__gte=month_ago).count(), 'ces 30 jours',
+             'video_library', '/admin/emissions/episode/?status__exact=published')
+    if user.has_perm('emissions.view_series'):
+        series = Series.objects.filter(status=PUBLISHED)
+        card('emissions.view_series', 'Séries d’enseignement', series.count(),
+             series.filter(published_at__gte=month_ago).count(), 'ces 30 jours',
+             'video_stable', '/admin/emissions/series/')
+    if user.has_perm('articles.view_article'):
+        articles = Article.objects.filter(status=PUBLISHED)
+        card('articles.view_article', 'Articles publiés', articles.count(),
+             articles.filter(published_at__gte=month_ago).count(), 'ces 30 jours',
+             'article', '/admin/articles/article/?status__exact=published')
+    card('emissions.view_show', 'Émissions', Show.objects.filter(status=PUBLISHED).count(),
+         None, 'à l’antenne', 'live_tv', '/admin/emissions/show/')
+
+    if user.has_perm('emissions.view_episode') or user.has_perm('articles.view_article'):
+        views = 0
+        if user.has_perm('emissions.view_episode'):
+            views += Episode.objects.aggregate(n=Sum('view_count'))['n'] or 0
+        if user.has_perm('articles.view_article'):
+            views += Article.objects.aggregate(n=Sum('view_count'))['n'] or 0
+        cards.append({'label': 'Vues au total', 'value': views, 'delta': None,
+                      'delta_label': 'épisodes et articles', 'icon': 'visibility',
+                      'link': '/admin/emissions/episode/?o=-10'})
+
+    subscribers = PushSubscription.objects.filter(is_active=True)
+    card('notifications.view_pushsubscription', 'Abonnés aux notifications', subscribers.count(),
+         subscribers.filter(created_at__gte=month_ago).count(), 'ces 30 jours',
+         'notifications_active', '/admin/notifications/pushsubscription/')
+    approved = Testimonial.objects.filter(status='approved')
+    card('temoignages.view_testimonial', 'Témoignages publiés', approved.count(),
+         approved.filter(moderated_at__gte=month_ago).count(), 'ces 30 jours',
+         'reviews', '/admin/temoignages/testimonial/?status__exact=approved')
+    card('contacts.view_contactmessage', 'Messages reçus',
+         ContactMessage.objects.filter(created_at__gte=month_ago).count(), None,
+         'ces 30 jours', 'mail', '/admin/contacts/contactmessage/')
+    return cards
+
+
+def publications_by_week(request, weeks: int = 12) -> dict | None:
+    """Épisodes et articles publiés par semaine, pour le graphique."""
+    see_episodes = request.user.has_perm('emissions.view_episode')
+    see_articles = request.user.has_perm('articles.view_article')
+    if not (see_episodes or see_articles):
         return None
 
-    from apps.notifications.models import PushSubscription
-    from apps.planning import emails as plan_emails
-    from apps.planning.models import ReminderSettings, SentReminder
-    from apps.planning_push.models import PlanPushSubscription
+    from apps.articles.models import Article
+    from apps.emissions.models import Episode
+
+    today = timezone.localdate()
+    monday = today - timedelta(days=today.weekday())
+    starts = [monday - timedelta(weeks=i) for i in range(weeks - 1, -1, -1)]
+    first = timezone.make_aware(timezone.datetime.combine(starts[0], timezone.datetime.min.time()))
+
+    def counts(model):
+        bucket = [0] * weeks
+        dates = model.objects.filter(status=PUBLISHED, published_at__gte=first).values_list('published_at', flat=True)
+        for moment in dates:
+            day = timezone.localtime(moment).date()
+            index = (day - starts[0]).days // 7
+            if 0 <= index < weeks:
+                bucket[index] += 1
+        return bucket
+
+    episodes = counts(Episode) if see_episodes else [0] * weeks
+    articles = counts(Article) if see_articles else [0] * weeks
+    top = max([e + a for e, a in zip(episodes, articles)] + [1])
+    bars = []
+    for start, e, a in zip(starts, episodes, articles):
+        bars.append({
+            'label': start.strftime('%d/%m'),
+            'episodes': e, 'articles': a, 'total': e + a,
+            'e_pct': round(e * 100 / top), 'a_pct': round(a * 100 / top),
+            'is_current': start == monday,
+        })
+    return {
+        'bars': bars,
+        'episodes': sum(episodes) if see_episodes else None,
+        'articles': sum(articles) if see_articles else None,
+        'weeks': weeks,
+    }
+
+
+def most_viewed(request, limit: int = 5) -> dict:
+    """Les épisodes les plus regardés et les articles les plus lus."""
+    from apps.articles.models import Article
+    from apps.emissions.models import Episode
+
+    out = {'episodes': None, 'articles': None}
+    if request.user.has_perm('emissions.view_episode'):
+        rows = (Episode.objects.filter(status=PUBLISHED).select_related('show')
+                .order_by('-view_count', '-published_at')[:limit])
+        out['episodes'] = [{
+            'title': e.title, 'subtitle': e.show.title if e.show_id else '',
+            'views': e.view_count, 'likes': e.like_count,
+            'link': f'/admin/emissions/episode/{e.pk}/change/',
+        } for e in rows]
+    if request.user.has_perm('articles.view_article'):
+        rows = Article.objects.filter(status=PUBLISHED).order_by('-view_count', '-published_at')[:limit]
+        out['articles'] = [{
+            'title': a.title, 'subtitle': _when(a.published_at),
+            'views': a.view_count, 'likes': a.like_count,
+            'link': f'/admin/articles/article/{a.pk}/change/',
+        } for a in rows]
+    top_views = [r['views'] for key in ('episodes', 'articles') for r in (out[key] or [])]
+    top = max(top_views + [1])
+    for key in ('episodes', 'articles'):
+        for r in out[key] or []:
+            r['pct'] = round(r['views'] * 100 / top)
+    return out
+
+
+def latest_publications(request, limit: int = 6) -> list[dict]:
+    """Ce qui est paru en dernier sur le site."""
+    from apps.articles.models import Article
+    from apps.emissions.models import Episode
 
     items = []
-
-    beat = cache.get(HEARTBEAT_KEY)
-    if beat is None:
-        items.append(_health('File d\'envoi', 'warn', 'aucun passage enregistré'))
-    elif timezone.now() - beat > HEARTBEAT_LATE:
-        items.append(_health('File d\'envoi', 'danger', f'arrêtée, dernier passage {_ago(beat)}'))
-    else:
-        items.append(_health('File d\'envoi', 'ok', f'passage {_ago(beat)}'))
-
-    if plan_emails.is_enabled():
-        last = SentReminder.objects.filter(ok=True).order_by('-sent_at').values_list('sent_at', flat=True).first()
-        detail = f'dernier rappel {_ago(last)}' if last else 'activés'
-        items.append(_health('E-mails', 'ok', detail))
-    else:
-        items.append(_health('E-mails', 'warn', 'désactivés'))
-
-    if settings.VAPID_PRIVATE_KEY and settings.VAPID_PUBLIC_KEY:
-        n = PushSubscription.objects.filter(is_active=True).count()
-        items.append(_health('Notifications du site', 'ok', f'{n} abonné(s)'))
-    else:
-        items.append(_health('Notifications du site', 'danger', 'clés manquantes'))
-
-    n = PlanPushSubscription.objects.filter(is_active=True).count()
-    items.append(_health('Notifications de l\'app', 'ok' if n else 'neutral',
-                         f'{n} appareil(s)' if n else 'en attente de l\'app'))
-
-    reminder = ReminderSettings.objects.filter(pk=1).first()
-    if reminder and reminder.enabled:
-        items.append(_health('Rappels automatiques', 'ok', f'chaque jour à {reminder.send_hour:02d}:00'))
-    else:
-        items.append(_health('Rappels automatiques', 'neutral', 'désactivés'))
-
-    return items
+    if request.user.has_perm('emissions.view_episode'):
+        for e in Episode.objects.filter(status=PUBLISHED).select_related('show').order_by('-published_at')[:limit]:
+            items.append({'kind': 'Épisode', 'icon': 'video_library', 'title': e.title,
+                          'subtitle': e.show.title if e.show_id else '', 'at': e.published_at,
+                          'link': f'/admin/emissions/episode/{e.pk}/change/'})
+    if request.user.has_perm('articles.view_article'):
+        for a in Article.objects.filter(status=PUBLISHED).order_by('-published_at')[:limit]:
+            items.append({'kind': 'Article', 'icon': 'article', 'title': a.title, 'subtitle': '',
+                          'at': a.published_at, 'link': f'/admin/articles/article/{a.pk}/change/'})
+    items = [i for i in items if i['at']]
+    items.sort(key=lambda i: i['at'], reverse=True)
+    for i in items:
+        i['when'] = _when(i['at'])
+    return items[:limit]
 
 
-def _health(label: str, state: str, detail: str) -> dict:
-    dots = {'ok': '#1E8F82', 'warn': '#E2711D', 'danger': '#E23737', 'neutral': '#A1A1AA'}
-    return {'label': label, 'state': state, 'detail': detail, 'dot': dots[state]}
+def _when(moment) -> str:
+    if not moment:
+        return ''
+    from django.utils.formats import date_format
+    return date_format(timezone.localtime(moment), 'j N Y')
 
 
 # ---------------------------------------------------------------------------
@@ -340,7 +448,10 @@ def dashboard_context(request) -> dict:
         'ltl_today': timezone.localdate(),
         'ltl_todos': todos(request),
         'ltl_on_air': on_air_today(request),
-        'ltl_health': health(request),
+        'ltl_figures': key_figures(request),
+        'ltl_chart': publications_by_week(request),
+        'ltl_top': most_viewed(request),
+        'ltl_latest': latest_publications(request),
         'ltl_pushes': last_pushes(request),
         'ltl_activity': recent_activity(request),
         'ltl_badges': live_badges(request),

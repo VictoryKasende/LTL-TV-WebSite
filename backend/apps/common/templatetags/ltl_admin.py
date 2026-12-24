@@ -37,3 +37,26 @@ def ltl_navigation(context) -> dict:
         'user_initials': _initials(user),
         'user_role': _role_label(user),
     }
+
+
+@register.filter
+def ltl_number(value) -> str:
+    """1250 → « 1 250 » (espace fine insécable, comme en français)."""
+    try:
+        return f'{int(value):,}'.replace(',', '\u202f')
+    except (TypeError, ValueError):
+        return value
+
+
+@register.simple_tag
+def ltl_object_status(model_admin, obj):
+    """Pastille de statut d'une fiche (même libellé et couleur que dans la liste)."""
+    if obj is None or not hasattr(model_admin, 'quick_status'):
+        return None
+    from apps.common.admin_quick import TONES
+    try:
+        label, tone = model_admin.quick_status(obj)
+    except Exception:  # un statut ne doit jamais empêcher d'ouvrir une fiche
+        return None
+    bg, ink = TONES.get(tone, TONES['neutral'])
+    return {'label': label, 'bg': bg, 'ink': ink}

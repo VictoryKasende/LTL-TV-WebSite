@@ -4,6 +4,10 @@
     <h1 class="ltl-page-title">
         {% if cl %}
             {{ cl.opts.verbose_name_plural|capfirst }}
+        {% elif opts and add %}
+            {{ opts.verbose_name_plural|capfirst }} · nouveau
+        {% elif opts and original %}
+            {{ opts.verbose_name_plural|capfirst }}
         {% elif content_title %}
             {{ pretitle }} {{ content_title }}
         {% else %}

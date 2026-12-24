@@ -206,6 +206,56 @@
     }
   });
 
+  // ---------------------------------------------------------------- Fiches
+  // Boutons de sections : on fait défiler jusqu'à la carte, sans changer l'adresse.
+  document.addEventListener('click', function (event) {
+    var link = event.target.closest && event.target.closest('[data-ltl-section]');
+    if (!link) return;
+    event.preventDefault();
+    var section = document.getElementById(link.getAttribute('data-ltl-section'));
+    if (section) {
+      var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      section.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+    }
+  });
+
+  // Ctrl + S (Cmd + S sur Mac) : « Enregistrer et rester » sur la fiche ouverte.
+  document.addEventListener('keydown', function (event) {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || (event.key !== 's' && event.key !== 'S')) return;
+    var form = document.querySelector('form[data-ltl-form]');
+    if (!form) return;
+    event.preventDefault();
+    var button = form.querySelector('[data-ltl-save-continue]') || form.querySelector('button[name=_save]');
+    if (button) {
+      formIsSaving = true;
+      button.click();
+    }
+  });
+
+  // « Modifications non enregistrées » dès qu'un champ change ; le navigateur
+  // prévient aussi si on quitte la fiche sans enregistrer.
+  var formIsDirty = false;
+  var formIsSaving = false;
+  function markDirty(event) {
+    if (!event.isTrusted) return; // les scripts de l'admin qui remplissent un champ ne comptent pas
+    var form = event.target.closest && event.target.closest('form[data-ltl-form]');
+    if (!form || formIsDirty) return;
+    formIsDirty = true;
+    var flag = document.querySelector('[data-ltl-dirty]');
+    if (flag) flag.hidden = false;
+  }
+  document.addEventListener('input', markDirty);
+  document.addEventListener('change', markDirty);
+  document.addEventListener('submit', function (event) {
+    if (event.target.matches && event.target.matches('form[data-ltl-form]')) formIsSaving = true;
+  });
+  window.addEventListener('beforeunload', function (event) {
+    if (formIsDirty && !formIsSaving) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+  });
+
   document.addEventListener('htmx:responseError', function (event) {
     var xhr = event.detail.xhr;
     var text = 'L\u2019action n\u2019a pas pu être faite.';
