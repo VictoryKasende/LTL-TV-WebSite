@@ -1,4 +1,6 @@
-"""Les outils du connecteur Claude LTL TV (étape 1 : lecture seule).
+"""Les outils du connecteur Claude LTL TV.
+
+Étape 1 (ce fichier) : lecture seule. Étape 2 (tools_drafts.py) : brouillons.
 
 Chaque outil :
 - déclare le droit « voir » qu'il exige (``perms`` : au moins un suffit) ;
@@ -27,10 +29,15 @@ class ToolError(Exception):
     """Erreur expliquée à Claude (paramètre invalide, élément introuvable…)."""
 
 
+READ_SCOPE = 'ltltv.read'
+DRAFTS_SCOPE = 'ltltv.drafts'
+
+
 @dataclass
 class Ctx:
     user: Any
     base_url: str  # https://ltltv.com
+    scopes: frozenset = frozenset({READ_SCOPE})
 
     def admin(self, path: str) -> str:
         return f'{self.base_url}{path}'
@@ -52,8 +59,12 @@ class Tool:
     handler: Callable[[Ctx, dict], Any]
     properties: dict = field(default_factory=dict)
     required: tuple[str, ...] = ()
+    scope: str = READ_SCOPE  # autorisation que le jeton doit porter
+    read_only: bool = True
 
-    def allowed(self, user) -> bool:
+    def allowed(self, user, scopes=frozenset({READ_SCOPE})) -> bool:
+        if self.scope not in scopes:
+            return False
         if not self.perms:
             return True
         return any(user.has_perm(p) for p in self.perms)
@@ -71,9 +82,9 @@ class Tool:
             },
             'annotations': {
                 'title': self.title,
-                'readOnlyHint': True,
+                'readOnlyHint': self.read_only,
                 'destructiveHint': False,
-                'idempotentHint': True,
+                'idempotentHint': self.read_only,
                 'openWorldHint': False,
             },
         }
@@ -82,9 +93,10 @@ class Tool:
 TOOLS: dict[str, Tool] = {}
 
 
-def tool(name, title, description, perms=(), properties=None, required=()):
+def tool(name, title, description, perms=(), properties=None, required=(), scope=READ_SCOPE, read_only=True):
     def register(fn):
-        TOOLS[name] = Tool(name, title, description, tuple(perms), fn, properties or {}, tuple(required))
+        TOOLS[name] = Tool(name, title, description, tuple(perms), fn, properties or {}, tuple(required),
+                           scope, read_only)
         return fn
     return register
 
@@ -193,7 +205,8 @@ def qui_suis_je(ctx: Ctx, args: dict):
         'super_administrateur': user.is_superuser,
         'roles': list(user.groups.values_list('name', flat=True)),
         'espaces': [{'espace': s['title'], 'pages': [p['title'] for p in s['pages']]} for s in spaces],
-        'outils': [t.name for t in TOOLS.values() if t.allowed(user)],
+        'outils': [t.name for t in TOOLS.values() if t.allowed(user, ctx.scopes)],
+        'peut_preparer_des_brouillons': DRAFTS_SCOPE in ctx.scopes,
     }
 
 
@@ -482,7 +495,7 @@ def lister_articles(ctx: Ctx, args: dict):
 
 
 @tool('voir_article', 'Voir un article',
-      "Toute la fiche d'un article : textes (en Markdown), auteur, catégorie, temps de lecture, statut, "
+      "Toute la fiche d'un article : textes (le texte est en HTML), auteur, catégorie, temps de lecture, statut, "
       "vues, likes et la notification liée. Accepte un identifiant ou un lien.",
       perms=('articles.view_article',),
       properties={'id': {'type': 'integer'}, 'lien': {'type': 'string', 'description': "Lien de l'article sur le site ou dans l'administration."}})
@@ -745,5 +758,9 @@ def voir_planning(ctx: Ctx, args: dict):
     return out
 
 
-def visible_tools(user) -> list[Tool]:
-    return [t for t in TOOLS.values() if t.allowed(user)]
+def visible_tools(user, scopes=frozenset({READ_SCOPE})) -> list[Tool]:
+    return [t for t in TOOLS.values() if t.allowed(user, scopes)]
+
+
+# Étape 2 : les outils de brouillons s'inscrivent dans TOOLS.
+from . import tools_drafts  # noqa: E402,F401

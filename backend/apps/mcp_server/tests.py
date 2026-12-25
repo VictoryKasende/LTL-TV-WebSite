@@ -145,7 +145,7 @@ class ProtocolTests(McpTestCase):
         tools = self.post(rpc('tools/list'), self.token_for(self.root)).json()['result']['tools']
         self.assertEqual(len(tools), 18)
         self.assertTrue(all(t['annotations']['readOnlyHint'] for t in tools))
-        self.assertEqual(len(TOOLS), 18)
+        self.assertEqual(len(TOOLS), 23)  # 18 de lecture + 5 de brouillons (étape 2)
 
     def test_tools_follow_the_account_rights(self):
         redac = User.objects.create_user(username='r', email='r@x.com', password='x', is_staff=True)
@@ -205,7 +205,7 @@ class ToolsTests(McpTestCase):
         return json.loads(result['content'][0]['text'])
 
     def test_every_tool_runs(self):
-        for name in TOOLS:
+        for name in [n for n, t in TOOLS.items() if t.read_only]:
             args = {'texte': 'pardon'} if name == 'rechercher' else {}
             if name == 'voir_episode':
                 args = {'id': self.episode.pk}
@@ -244,3 +244,119 @@ class ToolsTests(McpTestCase):
         self.assertTrue(result['isError'])
         self.assertIn('AAAA-MM-JJ', result['content'][0]['text'])
         self.assertTrue(self.call('voir_episode', {'id': 999999})['isError'])
+
+
+class DraftToolsTests(McpTestCase):
+    """Étape 2 : brouillons d'épisodes, d'articles et diffusions LTL Plan, sans rien publier."""
+
+    DRAFTS = 'ltltv.read ltltv.drafts'
+
+    def setUp(self):
+        super().setUp()
+        from apps.emissions.models import Show
+        self.show = Show.objects.create(title='Émission de test Claude', status='published')
+
+    def run_tool(self, name, arguments, scope=None, user=None):
+        token = self.token_for(user or self.root, scope=scope or self.DRAFTS)
+        r = self.post(rpc('tools/call', {'name': name, 'arguments': arguments}), token)
+        return r.json()['result']
+
+    def ok(self, name, arguments):
+        result = self.run_tool(name, arguments)
+        self.assertFalse(result['isError'], result['content'][0]['text'])
+        return json.loads(result['content'][0]['text'])
+
+    def test_draft_tools_need_the_drafts_authorisation(self):
+        read_only = {t['name'] for t in self.post(rpc('tools/list'), self.token_for(self.root)).json()['result']['tools']}
+        self.assertNotIn('creer_episode', read_only)
+        with_drafts = self.post(rpc('tools/list'), self.token_for(self.root, scope=self.DRAFTS)).json()['result']['tools']
+        drafts = {t['name']: t for t in with_drafts}
+        self.assertEqual(len(drafts), 23)
+        self.assertFalse(drafts['creer_episode']['annotations']['readOnlyHint'])
+        refused = self.run_tool('creer_episode', {'emission': 'Émission de test Claude', 'titre': 'X'}, scope='ltltv.read')
+        self.assertTrue(refused['isError'])
+
+    def test_create_episode_as_draft_from_youtube(self):
+        from django.contrib.admin.models import LogEntry
+        from apps.emissions.models import Episode
+        from apps.notifications.models import PushCampaign
+        from apps.programmes.models import WeeklyProgram
+        data = self.ok('creer_episode', {
+            'emission': 'Émission de test Claude', 'titre': 'Le Bon Berger', 'lien_youtube': 'https://youtu.be/dQw4w9WgXcQ',
+            'resume': 'Une méditation.', 'intervenant': 'Bernis Mutosh', 'diffuse_le': '2026-12-28',
+            'invites': [{'nom': 'Israel Kazadi', 'role': 'Animateur'}]})
+        episode = Episode.objects.get(pk=data['id'])
+        self.assertEqual(episode.status, 'draft')
+        self.assertEqual(episode.youtube_id, 'dQw4w9WgXcQ')
+        self.assertEqual(episode.guests, [{'name': 'Israel Kazadi', 'role': 'Animateur'}])
+        self.assertFalse(PushCampaign.objects.exists())        # aucune notification
+        self.assertFalse(WeeklyProgram.objects.exists())       # rien dans la grille
+        self.assertIn('par Claude', LogEntry.objects.get(object_id=str(episode.pk)).change_message)
+
+    def test_episode_title_comes_from_youtube_when_missing(self):
+        from unittest import mock
+        with mock.patch('apps.mcp_server.tools_drafts._youtube_title', return_value='Titre YouTube'):
+            data = self.ok('creer_episode', {'emission': 'Émission de test Claude', 'lien_youtube': 'https://youtu.be/dQw4w9WgXcQ'})
+        self.assertEqual(data['titre'], 'Titre YouTube')
+        with mock.patch('apps.mcp_server.tools_drafts._youtube_title', return_value=None):
+            self.assertTrue(self.run_tool('creer_episode', {'emission': 'Émission de test Claude', 'lien_youtube': 'https://youtu.be/dQw4w9WgXcQ'})['isError'])
+
+    def test_bad_inputs_are_explained(self):
+        for args, words in ((
+                {'emission': 'Inconnue', 'titre': 'X'}, 'Aucune émission'),
+                ({'emission': 'Émission de test Claude', 'titre': 'X', 'lien_youtube': 'https://vimeo.com/1'}, 'YouTube'),
+                ({'emission': 'Émission de test Claude', 'titre': 'X', 'categories': ['Nope']}, 'Catégories inconnues')):
+            result = self.run_tool('creer_episode', args)
+            self.assertTrue(result['isError'])
+            self.assertIn(words, result['content'][0]['text'])
+
+    def test_modify_only_drafts(self):
+        from apps.emissions.models import Episode
+        draft = Episode.objects.create(show=self.show, title='Brouillon')
+        self.ok('modifier_episode', {'id': draft.pk, 'titre': 'Nouveau titre', 'resume': 'Court.'})
+        draft.refresh_from_db()
+        self.assertEqual((draft.title, draft.excerpt, draft.status), ('Nouveau titre', 'Court.', 'draft'))
+        live = Episode.objects.create(show=self.show, title='En ligne', status='published', published_at=timezone.now())
+        refused = self.run_tool('modifier_episode', {'id': live.pk, 'titre': 'Piraté'})
+        self.assertTrue(refused['isError'])
+        live.refresh_from_db()
+        self.assertEqual(live.title, 'En ligne')
+
+    def test_article_draft_from_plain_text(self):
+        from apps.articles.models import Article
+        data = self.ok('creer_article', {'titre': 'Le pardon', 'texte': 'Premier paragraphe.\n\n## Pourquoi\n\n- un\n- deux'})
+        article = Article.objects.get(pk=data['id'])
+        self.assertEqual(article.status, 'draft')
+        self.assertEqual(article.author, self.root)
+        self.assertIn('<h2>Pourquoi</h2>', article.content_html)
+        self.assertIn('<li>un</li>', article.content_html)
+        self.ok('modifier_article', {'id': article.pk, 'sous_titre': 'Ce que dit la Bible'})
+        article.refresh_from_db()
+        self.assertEqual(article.subtitle, 'Ce que dit la Bible')
+        article.publish()
+        self.assertTrue(self.run_tool('modifier_article', {'id': article.pk, 'titre': 'X'})['isError'])
+
+    def test_article_html_is_cleaned(self):
+        from apps.articles.models import Article
+        data = self.ok('creer_article', {'titre': 'Test', 'texte': '<p>Bonjour</p><script>alert(1)</script>'})
+        self.assertNotIn('<script', Article.objects.get(pk=data['id']).content_html)
+
+    def test_create_broadcast_in_ltl_plan(self):
+        from apps.planning.models import Activity, Broadcast, Program, Speaker
+        Program.objects.create(code='raf', name='Rafraîchissement')
+        Speaker.objects.create(name='Grâce Ilunga')
+        data = self.ok('creer_diffusion', {'emission': 'raf', 'date': '2027-01-04', 'theme': 'La grâce',
+                                           'orateur': 'grâce'})
+        b = Broadcast.objects.get(program='raf')
+        self.assertEqual((b.status, b.speaker.name, b.updated_by), ('idea', 'Grâce Ilunga', self.root))
+        self.assertEqual(data['statut'], 'Idée')
+        self.assertTrue(Activity.objects.filter(object_id=str(b.pk), action='created').exists())
+        again = self.run_tool('creer_diffusion', {'emission': 'raf', 'date': '2027-01-04'})
+        self.assertIn('existe déjà', again['content'][0]['text'])
+
+    def test_rights_still_apply(self):
+        viewer = User.objects.create_user(username='v', email='v@x.com', password='x', is_staff=True)
+        viewer.user_permissions.add(Permission.objects.get(codename='view_episode'))
+        tools = {t['name'] for t in self.post(rpc('tools/list'), self.token_for(viewer, scope=self.DRAFTS)).json()['result']['tools']}
+        self.assertNotIn('creer_episode', tools)
+        self.assertTrue(self.run_tool('creer_episode', {'emission': 'x', 'titre': 'x'}, user=viewer)['isError'])

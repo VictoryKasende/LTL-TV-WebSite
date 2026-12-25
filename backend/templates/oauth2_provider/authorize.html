@@ -27,7 +27,7 @@
                         <li><span class="material-symbols-outlined" aria-hidden="true">visibility</span>{{ scope }}</li>
                     {% endfor %}
                     <li><span class="material-symbols-outlined" aria-hidden="true">lock</span>Avec vos droits seulement : Claude voit ce que vous voyez dans l'administration</li>
-                    <li><span class="material-symbols-outlined" aria-hidden="true">block</span>Rien n'est modifié, publié ni envoyé</li>
+                    <li><span class="material-symbols-outlined" aria-hidden="true">block</span>Rien n'est publié ni envoyé : les brouillons restent invisibles sur le site jusqu'à ce que vous les publiiez dans l'administration</li>
                 </ul>
                 <form id="authorizationForm" method="post" class="ltl-login-form">
                     {% csrf_token %}

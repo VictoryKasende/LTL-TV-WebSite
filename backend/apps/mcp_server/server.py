@@ -17,17 +17,20 @@ from django.core.cache import cache
 from django.http import HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
-from .tools import TOOLS, Ctx, ToolError, visible_tools
+from .tools import DRAFTS_SCOPE, READ_SCOPE, TOOLS, Ctx, ToolError, visible_tools
 
 logger = logging.getLogger(__name__)
 
 PROTOCOL_VERSIONS = ('2025-06-18', '2025-03-26', '2024-11-05')
-SCOPE = 'ltltv.read'
+SCOPE = READ_SCOPE
+ALL_SCOPES = f'{READ_SCOPE} {DRAFTS_SCOPE}'
 RATE_PER_MINUTE = 60
 
 INSTRUCTIONS = (
-    "Connecteur de LTL TV, chaîne chrétienne (ltltv.com). Étape 1 : lecture seule — ces outils "
-    "consultent le site et son administration sans rien modifier, publier ni envoyer. "
+    "Connecteur de LTL TV, chaîne chrétienne (ltltv.com). Les outils consultent le site et son "
+    "administration ; ceux de brouillons (creer_episode, modifier_episode, creer_article, modifier_article, "
+    "creer_diffusion) préparent du contenu EN BROUILLON, invisible sur le site : rien n'est jamais publié "
+    "ni envoyé par ce connecteur. Avant de créer ou de modifier, montrez à la personne ce qui va être fait. "
     "Commencez par qui_suis_je pour savoir ce que le compte peut voir, et tableau_de_bord pour un point "
     "général. Répondez en français. Un épisode « programmé » est publié avec une date de publication à "
     "venir : il apparaîtra sur le site, et sa notification partira, à cette date. Les coordonnées des "
@@ -44,24 +47,24 @@ def _unauthorized(request, description='Connexion requise.'):
     metadata = f'{base_url(request)}/.well-known/oauth-protected-resource/mcp'
     response = JsonResponse({'error': 'invalid_token', 'error_description': description}, status=401)
     response['WWW-Authenticate'] = (
-        f'Bearer realm="LTL TV", resource_metadata="{metadata}", scope="{SCOPE}"'
+        f'Bearer realm="LTL TV", resource_metadata="{metadata}", scope="{ALL_SCOPES}"'
     )
     return response
 
 
 def _authenticate(request):
-    """Le compte de l'équipe lié au jeton, ou None."""
+    """(compte de l'équipe, autorisations du jeton), ou (None, None)."""
     from oauth2_provider.oauth2_backends import get_oauthlib_core
 
     if not request.headers.get('Authorization', '').startswith('Bearer '):
-        return None
+        return None, None
     valid, oauth_request = get_oauthlib_core().verify_request(request, scopes=[SCOPE])
     if not valid:
-        return None
+        return None, None
     user = oauth_request.user
     if not (user and user.is_active and user.is_staff):
-        return None
-    return user
+        return None, None
+    return user, frozenset((oauth_request.access_token.scope or '').split())
 
 
 def _rpc_result(msg_id, result):
@@ -93,7 +96,7 @@ def _call_tool(ctx: Ctx, params: dict):
 
     started = time.monotonic()
     ok, error = True, ''
-    if not tool.allowed(ctx.user):
+    if not tool.allowed(ctx.user, ctx.scopes):
         ok, error = False, "Ce compte n'a pas accès à cet outil."
         result = None
     elif _rate_limited(ctx.user):
@@ -145,13 +148,13 @@ def _handle(message: dict, ctx: Ctx):
         return _rpc_result(msg_id, {
             'protocolVersion': asked if asked in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0],
             'capabilities': {'tools': {'listChanged': False}},
-            'serverInfo': {'name': 'ltltv', 'title': 'LTL TV', 'version': '1.0.0'},
+            'serverInfo': {'name': 'ltltv', 'title': 'LTL TV', 'version': '1.1.0'},
             'instructions': INSTRUCTIONS,
         })
     if method == 'ping':
         return _rpc_result(msg_id, {})
     if method == 'tools/list':
-        return _rpc_result(msg_id, {'tools': [t.schema() for t in visible_tools(ctx.user)]})
+        return _rpc_result(msg_id, {'tools': [t.schema() for t in visible_tools(ctx.user, ctx.scopes)]})
     if method == 'tools/call':
         result = _call_tool(ctx, params if isinstance(params, dict) else {})
         if result is None:
@@ -165,7 +168,7 @@ def _handle(message: dict, ctx: Ctx):
 
 @csrf_exempt
 def mcp_endpoint(request):
-    user = _authenticate(request)
+    user, scopes = _authenticate(request)
     if user is None:
         return _unauthorized(request)
     if request.method != 'POST':
@@ -177,7 +180,7 @@ def mcp_endpoint(request):
     except (ValueError, UnicodeDecodeError):
         return JsonResponse(_rpc_error(None, -32700, 'JSON illisible.'), status=400)
 
-    ctx = Ctx(user=user, base_url=base_url(request))
+    ctx = Ctx(user=user, base_url=base_url(request), scopes=scopes)
     if isinstance(body, list):  # lots de requêtes (anciennes versions du protocole)
         replies = [r for r in (_handle(m, ctx) for m in body) if r is not None]
         return JsonResponse(replies, safe=False) if replies else HttpResponse(status=202)

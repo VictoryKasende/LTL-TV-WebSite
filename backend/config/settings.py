@@ -203,8 +203,11 @@ USE_I18N = True
 # ---------------------------------------------------------------------------
 LOGIN_URL = '/admin/login/'
 OAUTH2_PROVIDER = {
-    'SCOPES': {'ltltv.read': 'Consulter le site LTL TV et son administration'},
-    'DEFAULT_SCOPES': ['ltltv.read'],
+    'SCOPES': {
+        'ltltv.read': 'Consulter le site LTL TV et son administration',
+        'ltltv.drafts': 'Préparer des brouillons (épisodes, articles, diffusions du planning)',
+    },
+    'DEFAULT_SCOPES': ['ltltv.read', 'ltltv.drafts'],
     'PKCE_REQUIRED': True,
     'ACCESS_TOKEN_EXPIRE_SECONDS': 60 * 60,
     'REFRESH_TOKEN_EXPIRE_SECONDS': 30 * 24 * 60 * 60,
