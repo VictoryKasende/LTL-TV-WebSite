@@ -17,20 +17,24 @@ from django.core.cache import cache
 from django.http import HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
-from .tools import DRAFTS_SCOPE, READ_SCOPE, TOOLS, Ctx, ToolError, visible_tools
+from .tools import DRAFTS_SCOPE, PUBLISH_SCOPE, READ_SCOPE, TOOLS, Ctx, ToolError, visible_tools
 
 logger = logging.getLogger(__name__)
 
 PROTOCOL_VERSIONS = ('2025-06-18', '2025-03-26', '2024-11-05')
 SCOPE = READ_SCOPE
-ALL_SCOPES = f'{READ_SCOPE} {DRAFTS_SCOPE}'
+ALL_SCOPES = f'{READ_SCOPE} {DRAFTS_SCOPE} {PUBLISH_SCOPE}'
 RATE_PER_MINUTE = 60
 
 INSTRUCTIONS = (
     "Connecteur de LTL TV, chaîne chrétienne (ltltv.com). Les outils consultent le site et son "
     "administration ; ceux de brouillons (creer_episode, modifier_episode, creer_article, modifier_article, "
-    "creer_diffusion) préparent du contenu EN BROUILLON, invisible sur le site : rien n'est jamais publié "
-    "ni envoyé par ce connecteur. Avant de créer ou de modifier, montrez à la personne ce qui va être fait. "
+    "creer_diffusion) préparent du contenu EN BROUILLON, invisible sur le site. Avant de créer ou de "
+    "modifier, montrez à la personne ce qui va être fait. Pour les administrateurs, des outils publient, "
+    "corrigent ce qui est en ligne, retirent du site, envoient une notification, répondent par e-mail ou "
+    "modèrent : leur premier appel ne fait rien et renvoie un récapitulatif avec un code_confirmation. "
+    "Montrez ce récapitulatif tel quel, attendez un « oui » explicite de la personne dans la conversation, "
+    "puis seulement rappelez l'outil avec les mêmes paramètres et le code. Ne confirmez jamais de vous-même. "
     "Commencez par qui_suis_je pour savoir ce que le compte peut voir, et tableau_de_bord pour un point "
     "général. Répondez en français. Un épisode « programmé » est publié avec une date de publication à "
     "venir : il apparaîtra sur le site, et sa notification partira, à cette date. Les coordonnées des "
@@ -148,7 +152,7 @@ def _handle(message: dict, ctx: Ctx):
         return _rpc_result(msg_id, {
             'protocolVersion': asked if asked in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0],
             'capabilities': {'tools': {'listChanged': False}},
-            'serverInfo': {'name': 'ltltv', 'title': 'LTL TV', 'version': '1.1.0'},
+            'serverInfo': {'name': 'ltltv', 'title': 'LTL TV', 'version': '1.2.0'},
             'instructions': INSTRUCTIONS,
         })
     if method == 'ping':

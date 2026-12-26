@@ -209,8 +209,10 @@ OAUTH2_PROVIDER = {
     'SCOPES': {
         'ltltv.read': 'Consulter le site LTL TV et son administration',
         'ltltv.drafts': 'Préparer des brouillons (épisodes, articles, diffusions du planning)',
+        'ltltv.publish': 'Publier, notifier les abonnés, répondre aux messages et modérer '
+                         '(administrateurs seulement, après votre accord à chaque fois)',
     },
-    'DEFAULT_SCOPES': ['ltltv.read', 'ltltv.drafts'],
+    'DEFAULT_SCOPES': ['ltltv.read', 'ltltv.drafts', 'ltltv.publish'],
     'PKCE_REQUIRED': True,
     'ACCESS_TOKEN_EXPIRE_SECONDS': 60 * 60,
     'REFRESH_TOKEN_EXPIRE_SECONDS': 30 * 24 * 60 * 60,

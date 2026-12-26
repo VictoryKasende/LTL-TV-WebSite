@@ -1,6 +1,8 @@
 """Les outils du connecteur Claude LTL TV.
 
 Étape 1 (ce fichier) : lecture seule. Étape 2 (tools_drafts.py) : brouillons.
+Étape 3 (tools_publish.py) : publier, notifier, répondre, modérer (administrateurs,
+avec récapitulatif et code de confirmation).
 
 Chaque outil :
 - déclare le droit « voir » qu'il exige (``perms`` : au moins un suffit) ;
@@ -31,6 +33,12 @@ class ToolError(Exception):
 
 READ_SCOPE = 'ltltv.read'
 DRAFTS_SCOPE = 'ltltv.drafts'
+PUBLISH_SCOPE = 'ltltv.publish'
+
+
+def is_admin(user) -> bool:
+    """Administrateur du site : super-administrateur ou groupe « Administrateur »."""
+    return getattr(user, 'role', None) == 'admin'
 
 
 @dataclass
@@ -61,9 +69,13 @@ class Tool:
     required: tuple[str, ...] = ()
     scope: str = READ_SCOPE  # autorisation que le jeton doit porter
     read_only: bool = True
+    admin_only: bool = False  # réservé aux administrateurs du site
+    destructive: bool = False
 
     def allowed(self, user, scopes=frozenset({READ_SCOPE})) -> bool:
         if self.scope not in scopes:
+            return False
+        if self.admin_only and not is_admin(user):
             return False
         if not self.perms:
             return True
@@ -83,7 +95,7 @@ class Tool:
             'annotations': {
                 'title': self.title,
                 'readOnlyHint': self.read_only,
-                'destructiveHint': False,
+                'destructiveHint': self.destructive,
                 'idempotentHint': self.read_only,
                 'openWorldHint': False,
             },
@@ -93,10 +105,11 @@ class Tool:
 TOOLS: dict[str, Tool] = {}
 
 
-def tool(name, title, description, perms=(), properties=None, required=(), scope=READ_SCOPE, read_only=True):
+def tool(name, title, description, perms=(), properties=None, required=(), scope=READ_SCOPE, read_only=True,
+         admin_only=False, destructive=False):
     def register(fn):
         TOOLS[name] = Tool(name, title, description, tuple(perms), fn, properties or {}, tuple(required),
-                           scope, read_only)
+                           scope, read_only, admin_only, destructive)
         return fn
     return register
 
@@ -207,6 +220,7 @@ def qui_suis_je(ctx: Ctx, args: dict):
         'espaces': [{'espace': s['title'], 'pages': [p['title'] for p in s['pages']]} for s in spaces],
         'outils': [t.name for t in TOOLS.values() if t.allowed(user, ctx.scopes)],
         'peut_preparer_des_brouillons': DRAFTS_SCOPE in ctx.scopes,
+        'peut_publier_et_envoyer': PUBLISH_SCOPE in ctx.scopes and is_admin(user),
     }
 
 
@@ -764,3 +778,5 @@ def visible_tools(user, scopes=frozenset({READ_SCOPE})) -> list[Tool]:
 
 # Étape 2 : les outils de brouillons s'inscrivent dans TOOLS.
 from . import tools_drafts  # noqa: E402,F401
+# Étape 3 : publier, notifier, répondre, modérer.
+from . import tools_publish  # noqa: E402,F401

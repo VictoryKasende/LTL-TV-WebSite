@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import json
+from unittest import mock
 from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
 
@@ -145,7 +146,7 @@ class ProtocolTests(McpTestCase):
         tools = self.post(rpc('tools/list'), self.token_for(self.root)).json()['result']['tools']
         self.assertEqual(len(tools), 18)
         self.assertTrue(all(t['annotations']['readOnlyHint'] for t in tools))
-        self.assertEqual(len(TOOLS), 23)  # 18 de lecture + 5 de brouillons (étape 2)
+        self.assertEqual(len(TOOLS), 33)  # 18 de lecture + 5 de brouillons + 10 de publication (étape 3)
 
     def test_tools_follow_the_account_rights(self):
         redac = User.objects.create_user(username='r', email='r@x.com', password='x', is_staff=True)
@@ -360,3 +361,205 @@ class DraftToolsTests(McpTestCase):
         tools = {t['name'] for t in self.post(rpc('tools/list'), self.token_for(viewer, scope=self.DRAFTS)).json()['result']['tools']}
         self.assertNotIn('creer_episode', tools)
         self.assertTrue(self.run_tool('creer_episode', {'emission': 'x', 'titre': 'x'}, user=viewer)['isError'])
+
+
+@mock.patch('apps.notifications.tasks.send_campaign.apply_async')
+class PublishToolsTests(McpTestCase):
+    """Étape 3 : publier, notifier, répondre, modérer, avec récapitulatif et code de confirmation."""
+
+    PUB = 'ltltv.read ltltv.drafts ltltv.publish'
+
+    def setUp(self):
+        super().setUp()
+        from apps.emissions.models import Episode, Show
+        from apps.notifications.models import PushSubscription
+        self.show = Show.objects.create(title='Émission de test Claude', status='published')
+        self.episode = Episode.objects.create(show=self.show, title='Le Bon Berger',
+                                              youtube_url='https://youtu.be/dQw4w9WgXcQ')
+        for i in range(3):
+            PushSubscription.objects.create(endpoint=f'https://push.example/{i}', p256dh_key='k', auth_key='a')
+
+    def run_tool(self, name, arguments, user=None, scope=None):
+        token = self.token_for(user or self.root, scope=scope or self.PUB)
+        return self.post(rpc('tools/call', {'name': name, 'arguments': arguments}), token).json()['result']
+
+    def ok(self, name, arguments, **kw):
+        result = self.run_tool(name, arguments, **kw)
+        self.assertFalse(result['isError'], result['content'][0]['text'])
+        return json.loads(result['content'][0]['text'])
+
+    def error(self, name, arguments, **kw):
+        result = self.run_tool(name, arguments, **kw)
+        self.assertTrue(result['isError'], result['content'][0]['text'])
+        return result['content'][0]['text']
+
+    def confirmed(self, name, arguments, **kw):
+        """Premier appel (récapitulatif), puis second appel avec le code."""
+        preview = self.ok(name, arguments, **kw)
+        self.assertTrue(preview['a_confirmer'])
+        return preview, self.ok(name, {**arguments, 'code_confirmation': preview['code_confirmation']}, **kw)
+
+    def names(self, user, scope):
+        return {t['name'] for t in self.post(rpc('tools/list'), self.token_for(user, scope=scope)).json()['result']['tools']}
+
+    def test_only_admins_with_the_publish_authorisation_see_the_tools(self, _send):
+        from django.contrib.auth.models import Group
+        self.assertEqual(len(self.names(self.root, self.PUB)), 33)
+        self.assertNotIn('publier_episode', self.names(self.root, 'ltltv.read ltltv.drafts'))
+        perms = Permission.objects.filter(codename__in=['change_episode', 'view_episode'])
+        editor = User.objects.create_user(username='ed', email='ed@x.com', password='x', is_staff=True)
+        editor.user_permissions.add(*perms)
+        self.assertNotIn('publier_episode', self.names(editor, self.PUB))
+        self.assertIn('Admin', self.error('publier_episode', {'id': self.episode.pk}, user=editor)
+                      .replace("n'a pas accès", 'Admin'))
+        admin = User.objects.create_user(username='ad', email='ad@x.com', password='x', is_staff=True)
+        admin.groups.add(Group.objects.get_or_create(name='Admin')[0])
+        admin.user_permissions.add(*perms)
+        self.assertIn('publier_episode', self.names(admin, self.PUB))
+        self.assertNotIn('envoyer_notification', self.names(admin, self.PUB))  # pas le droit des notifications
+
+    def test_first_call_does_nothing(self, send):
+        from apps.notifications.models import PushCampaign
+        preview = self.ok('publier_episode', {'id': self.episode.pk, 'mettre_en_avant': True})
+        self.assertEqual(len(preview['code_confirmation']), 6)
+        self.assertIn('3 abonnés', preview['recapitulatif']['notification'])
+        self.episode.refresh_from_db()
+        self.assertEqual(self.episode.status, 'draft')
+        self.assertFalse(PushCampaign.objects.exists())
+        send.assert_not_called()
+
+    def test_publish_with_the_code_like_the_admin_does(self, send):
+        from django.contrib.admin.models import LogEntry
+        from apps.notifications.models import PushCampaign
+        from apps.programmes.models import WeeklyProgram
+        preview, done = self.confirmed('publier_episode', {'id': self.episode.pk, 'mettre_en_avant': True})
+        self.episode.refresh_from_db()
+        self.assertEqual((self.episode.status, self.episode.is_featured), ('published', True))
+        self.assertEqual(done['statut'], 'publié')
+        self.assertTrue(PushCampaign.objects.filter(trigger_ref=f'episode:{self.episode.pk}').exists())
+        send.assert_called_once()
+        self.assertTrue(WeeklyProgram.objects.filter(episode=self.episode).exists())
+        self.assertIn('Publié (par Claude', LogEntry.objects.filter(object_id=str(self.episode.pk)).first().change_message)
+        # Le code ne sert qu'une fois, et un épisode en ligne n'est pas republié.
+        again = self.error('publier_episode', {'id': self.episode.pk, 'mettre_en_avant': True,
+                                               'code_confirmation': preview['code_confirmation']})
+        self.assertIn('déjà en ligne', again)
+
+    def test_the_code_is_bound_to_the_parameters_and_the_item(self, _send):
+        preview = self.ok('publier_episode', {'id': self.episode.pk})
+        changed = self.error('publier_episode', {'id': self.episode.pk, 'mettre_en_avant': True,
+                                                 'code_confirmation': preview['code_confirmation']})
+        self.assertIn('ont changé', changed)
+        preview = self.ok('publier_episode', {'id': self.episode.pk})
+        self.episode.title = 'Modifié entre-temps'
+        self.episode.save()
+        self.assertIn('ont changé', self.error('publier_episode', {'id': self.episode.pk,
+                                                                   'code_confirmation': preview['code_confirmation']}))
+        self.assertIn('inconnu', self.error('publier_episode', {'id': self.episode.pk, 'code_confirmation': 'ZZZZZZ'}))
+        other = User.objects.create_superuser(username='other', email='o@x.com', password='x')
+        preview = self.ok('publier_episode', {'id': self.episode.pk})
+        self.assertIn('inconnu', self.error('publier_episode', {'id': self.episode.pk,
+                                                                'code_confirmation': preview['code_confirmation']},
+                                            user=other))
+        self.episode.refresh_from_db()
+        self.assertEqual(self.episode.status, 'draft')
+
+    def test_schedule_then_withdraw_cancels_the_pending_push(self, send):
+        from apps.notifications.models import PushCampaign
+        from apps.programmes.models import WeeklyProgram
+        later = (timezone.localtime() + timedelta(days=2)).strftime('%Y-%m-%dT20:30')
+        preview, done = self.confirmed('publier_episode', {'id': self.episode.pk, 'quand': later, 'mettre_en_avant': True})
+        self.assertEqual(preview['recapitulatif']['statut_apres'], 'programmé')
+        self.assertEqual(done['statut'], 'programmé')
+        campaign = PushCampaign.objects.get(trigger_ref=f'episode:{self.episode.pk}')
+        self.assertEqual(campaign.status, 'scheduled')
+        send.assert_not_called()
+        preview, done = self.confirmed('retirer_du_site', {'type': 'episode', 'id': self.episode.pk})
+        self.assertIn('annulée', preview['recapitulatif']['notification'])
+        self.episode.refresh_from_db()
+        self.assertEqual(self.episode.status, 'draft')
+        self.assertFalse(PushCampaign.objects.exists())
+        self.assertEqual(WeeklyProgram.objects.get(episode=self.episode).status, 'draft')
+        self.assertIn('pas sur le site', self.error('retirer_du_site', {'type': 'episode', 'id': self.episode.pk}))
+
+    def test_correct_what_is_online(self, _send):
+        self.episode.publish()
+        preview, done = self.confirmed('modifier_episode_publie', {'id': self.episode.pk, 'titre': 'Le Bon Berger (2)',
+                                                                   'resume': 'Une méditation.'})
+        changes = {c['champ']: c for c in preview['recapitulatif']['changements']}
+        self.assertEqual(changes['titre']['avant'], 'Le Bon Berger')
+        self.assertEqual(changes['titre']['apres'], 'Le Bon Berger (2)')
+        self.episode.refresh_from_db()
+        self.assertEqual((self.episode.title, self.episode.excerpt), ('Le Bon Berger (2)', 'Une méditation.'))
+        self.assertIn('rien à changer', self.error('modifier_episode_publie', {'id': self.episode.pk, 'titre': 'Le Bon Berger (2)'}))
+        draft = self.episode.__class__.objects.create(show=self.show, title='Brouillon')
+        self.assertIn('modifier_episode', self.error('modifier_episode_publie', {'id': draft.pk, 'titre': 'X'}))
+
+    def test_reply_by_email(self, _send):
+        from django.core import mail
+        from apps.contacts.models import ContactMessage
+        message = ContactMessage.objects.create(name='Alice', email='alice@x.com', subject='Prière',
+                                                message='Merci de prier pour ma famille.')
+        preview = self.ok('repondre_message', {'id': message.pk, 'texte': 'Bonjour Alice,\n\nNous prions pour vous.'})
+        self.assertEqual(preview['recapitulatif']['a'], 'Alice <alice@x.com>')
+        self.assertEqual(preview['recapitulatif']['objet'], 'Re : Prière')
+        self.assertEqual(len(mail.outbox), 0)
+        self.ok('repondre_message', {'id': message.pk, 'texte': 'Bonjour Alice,\n\nNous prions pour vous.',
+                                     'code_confirmation': preview['code_confirmation']})
+        self.assertEqual(len(mail.outbox), 1)
+        sent = mail.outbox[0]
+        self.assertEqual(sent.to, ['alice@x.com'])
+        self.assertIn('Nous prions pour vous.', sent.body)
+        self.assertIn('> Merci de prier pour ma famille.', sent.body)
+        message.refresh_from_db()
+        self.assertEqual(message.status, 'handled')
+        reply = message.replies.get()
+        self.assertTrue(reply.is_sent)
+        self.assertEqual(reply.author, self.root)
+
+    def test_a_failed_email_is_kept_as_not_sent(self, _send):
+        from apps.contacts.models import ContactMessage
+        message = ContactMessage.objects.create(name='Alice', email='alice@x.com', message='Bonjour')
+        preview = self.ok('repondre_message', {'id': message.pk, 'texte': 'Merci.'})
+        with mock.patch('django.core.mail.EmailMultiAlternatives.send', side_effect=OSError('SMTP')):
+            self.assertIn("n'a pas pu partir", self.error('repondre_message', {
+                'id': message.pk, 'texte': 'Merci.', 'code_confirmation': preview['code_confirmation']}))
+        message.refresh_from_db()
+        self.assertEqual(message.status, 'new')
+        self.assertFalse(message.replies.get().is_sent)
+
+    def test_handle_a_message_at_once(self, _send):
+        from apps.contacts.models import ContactMessage
+        message = ContactMessage.objects.create(name='Alice', email='alice@x.com', message='Bonjour')
+        data = self.ok('traiter_message', {'id': message.pk, 'statut': 'en traitement', 'attribuer_a': 'root@ltltv.com',
+                                           'note': 'Rappeler lundi.'})
+        self.assertNotIn('a_confirmer', data)
+        message.refresh_from_db()
+        self.assertEqual((message.status, message.assigned_to), ('in_progress', self.root))
+        self.assertIn('via Claude] Rappeler lundi.', message.internal_notes)
+
+    def test_moderate_several_at_once(self, _send):
+        from apps.emissions.models import EpisodeComment
+        from apps.temoignages.models import Testimonial
+        t1 = Testimonial.objects.create(author_name='Bob', story='Dieu a fait…')
+        t2 = Testimonial.objects.create(author_name='Eve', story='Guérie.')
+        preview, _ = self.confirmed('moderer_temoignage', {'ids': [t1.pk, t2.pk], 'decision': 'approuver',
+                                                           'mettre_en_avant': True})
+        self.assertEqual(len(preview['recapitulatif']['temoignages']), 2)
+        self.assertEqual(set(Testimonial.objects.values_list('status', 'is_featured')), {('approved', True)})
+        c = EpisodeComment.objects.create(episode=self.episode, author_name='Zoé', body='Amen')
+        self.confirmed('moderer_commentaire', {'id': c.pk, 'decision': 'rejeter', 'note': 'Hors sujet'})
+        c.refresh_from_db()
+        self.assertEqual((c.status, c.moderation_note), ('rejected', 'Hors sujet'))
+        self.assertIn('introuvable', self.error('moderer_commentaire', {'ids': [999999], 'decision': 'approuver'}))
+
+    def test_manual_notification(self, send):
+        from apps.notifications.models import PushCampaign
+        args = {'titre': 'Culte spécial', 'texte': 'Ce soir à 20h30 en direct.', 'lien': 'http://testserver/emissions'}
+        preview, done = self.confirmed('envoyer_notification', args)
+        self.assertEqual(preview['recapitulatif']['abonnes_vises'], 3)
+        campaign = PushCampaign.objects.get()
+        self.assertEqual((campaign.url, campaign.trigger_type, campaign.created_by), ('/emissions', 'manual', self.root))
+        send.assert_called_once()
+        self.assertIn('page du site', self.error('envoyer_notification', {**args, 'lien': 'https://evil.example/'}))
+        self.assertIn('Trop long', self.error('envoyer_notification', {**args, 'titre': 'x' * 101}))

@@ -21,7 +21,7 @@ from django.views.decorators.http import require_GET
 from oauth2_provider.views import AuthorizationView
 
 from .server import base_url
-from .tools import DRAFTS_SCOPE, READ_SCOPE
+from .tools import DRAFTS_SCOPE, PUBLISH_SCOPE, READ_SCOPE
 
 LOOPBACK_HOSTS = {'localhost', '127.0.0.1', '[::1]', '::1'}
 REGISTRATIONS_PER_HOUR = 30
@@ -48,7 +48,7 @@ def protected_resource_metadata(request):
         'resource': f'{base}/mcp',
         'resource_name': 'LTL TV',
         'authorization_servers': [base],
-        'scopes_supported': [READ_SCOPE, DRAFTS_SCOPE],
+        'scopes_supported': [READ_SCOPE, DRAFTS_SCOPE, PUBLISH_SCOPE],
         'bearer_methods_supported': ['header'],
     })
 
@@ -62,7 +62,7 @@ def authorization_server_metadata(request):
         'token_endpoint': f'{base}/o/token/',
         'registration_endpoint': f'{base}/o/register/',
         'revocation_endpoint': f'{base}/o/revoke_token/',
-        'scopes_supported': [READ_SCOPE, DRAFTS_SCOPE],
+        'scopes_supported': [READ_SCOPE, DRAFTS_SCOPE, PUBLISH_SCOPE],
         'response_types_supported': ['code'],
         'grant_types_supported': ['authorization_code', 'refresh_token'],
         'code_challenge_methods_supported': ['S256'],
@@ -122,7 +122,7 @@ def register_client(request):
         'grant_types': ['authorization_code', 'refresh_token'],
         'response_types': ['code'],
         'token_endpoint_auth_method': 'none',
-        'scope': f'{READ_SCOPE} {DRAFTS_SCOPE}',
+        'scope': f'{READ_SCOPE} {DRAFTS_SCOPE} {PUBLISH_SCOPE}',
     }, status=201)
 
 

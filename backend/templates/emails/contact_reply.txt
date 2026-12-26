@@ -1,0 +1,9 @@
+{% autoescape off %}{{ body }}
+
+--
+LTL·TV — Votre chaîne de télévision chrétienne en ligne
+{{ site_url }}
+
+Votre message du {{ sent_on }} :
+{{ quoted }}
+{% endautoescape %}

@@ -240,8 +240,9 @@ def modifier_episode(ctx: Ctx, args: dict):
     if not episode:
         raise ToolError('Épisode introuvable.')
     if episode.status != Episode.Status.DRAFT:
-        raise ToolError(f'Cet épisode est {publish_state(episode)} : il ne peut pas être modifié par Claude '
-                        "(la modification serait visible). Modifiez-le dans l'administration.")
+        raise ToolError(f'Cet épisode est {publish_state(episode)} : modifier_episode ne touche que les '
+                        "brouillons. Pour corriger ce qui est en ligne : modifier_episode_publie "
+                        "(administrateurs, avec confirmation) ou l'administration.")
     changes = {k: v for k, v in args.items() if k != 'id'}
     if not changes:
         raise ToolError('Donnez au moins un champ à modifier.')
@@ -360,8 +361,9 @@ def modifier_article(ctx: Ctx, args: dict):
     if not article:
         raise ToolError('Article introuvable.')
     if article.status != Article.Status.DRAFT:
-        raise ToolError(f'Cet article est {publish_state(article)} : il ne peut pas être modifié par Claude '
-                        "(la modification serait visible). Modifiez-le dans l'administration.")
+        raise ToolError(f'Cet article est {publish_state(article)} : modifier_article ne touche que les '
+                        "brouillons. Pour corriger ce qui est en ligne : modifier_article_publie "
+                        "(administrateurs, avec confirmation) ou l'administration.")
     changes = {k: v for k, v in args.items() if k != 'id'}
     if not changes:
         raise ToolError('Donnez au moins un champ à modifier.')
