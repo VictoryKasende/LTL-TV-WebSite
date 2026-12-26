@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { Calendar, ArrowLeft, ArrowUpRight, BookOpen } from 'lucide-react';
 import Container from '../../../components/ui/Container';
 import ArticleLikeButton from '../../../components/articles/ArticleLikeButton';
+import ArticleViewTracker from '../../../components/articles/ArticleViewTracker';
 import ShareArticle from '../../../components/articles/ShareArticle';
 import { apiGet, getArticles, type Article } from '../../../lib/api';
 import { pageMetadata } from '../../../lib/seo';
@@ -147,6 +148,7 @@ export default async function ArticleDetailPage({ params }: Params) {
 
           <div className="max-w-[44rem] mx-auto mt-10 flex flex-col gap-10">
             <ArticleLikeButton slug={article.slug} initialCount={article.like_count} />
+            <ArticleViewTracker slug={article.slug} />
             <ShareArticle slug={article.slug} title={article.title} excerpt={article.excerpt} />
           </div>
 

@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import type { Episode } from '../lib/api';
 import { loadYouTubeApi, fmtTime, SPEEDS } from '../lib/youtubeAudio';
+import { trackView } from '../lib/trackView';
 
 const COUNTDOWN_SECONDS = 5;
 const RING_CIRCUMFERENCE = 2 * Math.PI * 17;
@@ -97,7 +98,10 @@ export default function VideoPlayer({
             const d = e.target.getDuration();
             if (d) setDuration(d);
             if (st === window.YT.PlayerState.ENDED) setEnded(true);
-            else if (st === window.YT.PlayerState.PLAYING) setEnded(false);
+            else if (st === window.YT.PlayerState.PLAYING) {
+              setEnded(false);
+              trackView('episode', episode.slug); // la vidéo joue vraiment : une vue
+            }
           },
         },
       });

@@ -5,6 +5,7 @@ import {
 } from 'react';
 import type { Episode } from './api';
 import { loadYouTubeApi, SPEEDS } from './youtubeAudio';
+import { trackView } from './trackView';
 
 export type AudioQueueContext = {
   showTitle: string;
@@ -134,6 +135,7 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
           onStateChange: (e: any) => {
             if (cancelled) return;
             setPlaying(e.data === window.YT.PlayerState.PLAYING);
+            if (e.data === window.YT.PlayerState.PLAYING) trackView('episode', track.episode.slug);
             const d = e.target.getDuration();
             if (d) setDuration(d);
             if (e.data === window.YT.PlayerState.ENDED) handleEnded();
