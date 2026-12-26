@@ -67,6 +67,7 @@
 
             <form action="{{ app_path }}" method="post" id="login-form" class="ltl-login-form" novalidate>
                 {% csrf_token %}
+                <input type="hidden" name="next" value="{{ next }}">
 
                 <div class="ltl-login-field">
                     <label for="{{ form.username.id_for_label }}">Adresse e-mail</label>

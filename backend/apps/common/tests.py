@@ -289,6 +289,28 @@ class AdminLoginPageTests(TestCase):
         r = Client().post('/admin/login/?next=/admin/', {'username': 'staff2@ltltv.com', 'password': 'bon-mot-de-passe'})
         self.assertEqual(r.status_code, 302)
 
+    def test_login_without_next_in_url_lands_on_the_admin(self):
+        """Ouvrir /admin/login/ directement puis se connecter mène à l'admin, pas à /accounts/profile/."""
+        from django.test import Client
+        User.objects.create_user(username='staff3', email='staff3@ltltv.com', password='bon-mot-de-passe', is_staff=True)
+        c = Client()
+        html = c.get('/admin/login/').content.decode()
+        self.assertIn('name="next" value="/admin/"', html)
+        r = c.post('/admin/login/', {'username': 'staff3@ltltv.com', 'password': 'bon-mot-de-passe', 'next': '/admin/'})
+        self.assertEqual(r['Location'], '/admin/')
+        r = Client().post('/admin/login/', {'username': 'staff3@ltltv.com', 'password': 'bon-mot-de-passe'})
+        self.assertEqual(r['Location'], '/admin/')
+
+    def test_login_keeps_the_requested_page(self):
+        """Le lien vers une page précise (ou l'autorisation de Claude) y ramène après connexion."""
+        from django.test import Client
+        User.objects.create_user(username='staff4', email='staff4@ltltv.com', password='bon-mot-de-passe', is_staff=True)
+        c = Client()
+        html = c.get('/admin/login/?next=/admin/emissions/episode/').content.decode()
+        self.assertIn('name="next" value="/admin/emissions/episode/"', html)
+        r = c.post('/admin/login/', {'username': 'staff4@ltltv.com', 'password': 'bon-mot-de-passe', 'next': '/admin/emissions/episode/'})
+        self.assertEqual(r['Location'], '/admin/emissions/episode/')
+
 
 class StaticVersionTests(TestCase):
     """Les fichiers de l'admin portent un numéro de version (cache des navigateurs)."""

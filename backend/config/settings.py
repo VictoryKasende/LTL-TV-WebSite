@@ -202,6 +202,9 @@ USE_I18N = True
 # Connecteur Claude (MCP, apps/mcp_server) : connexion OAuth par l'administration
 # ---------------------------------------------------------------------------
 LOGIN_URL = '/admin/login/'
+# Sans page de destination demandée, la connexion ouvre l'administration
+# (la valeur par défaut de Django, /accounts/profile/, n'existe pas ici).
+LOGIN_REDIRECT_URL = '/admin/'
 OAUTH2_PROVIDER = {
     'SCOPES': {
         'ltltv.read': 'Consulter le site LTL TV et son administration',
