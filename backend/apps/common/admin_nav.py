@@ -54,6 +54,7 @@ NAVIGATION = [
             _page('Calendrier des diffusions', 'event_note',
                   _tab('Diffusions', 'planning.broadcast'),
                   _tab('Émissions du planning', 'planning.program')),
+            _page('Productions', 'movie', _tab('Productions', 'planning.production')),
             _page('Événements internes', 'event', _tab('Événements internes', 'planning.event')),
             _page('Modèles de tâches', 'checklist', _tab('Modèles de tâches', 'planning.tasktemplate')),
             _page('Orateurs', 'record_voice_over', _tab('Orateurs', 'planning.speaker')),

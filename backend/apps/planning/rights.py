@@ -4,6 +4,8 @@
 - Émissions : aucune, toutes, ou seulement certaines (diffusions et thèmes du mois de ces émissions).
 - Événements : créer et modifier tous les événements (Live, Réunion, Mes vacances, Autre).
 - Orateurs : ajouter et modifier les orateurs.
+- Productions : créer et modifier les productions et leurs tâches (équipe production).
+  Tout le monde les consulte ; seul un administrateur les supprime.
 - Responsable de département : créer les réunions de son département et modifier celles qu'il a créées.
 - Sans droit : consulter, et cocher ses propres tâches.
 
@@ -39,14 +41,15 @@ class Rights:
         if self.is_admin:
             self.programs_access = ProgramAccess.ALL
             self.program_codes = set()
-            self.events = self.speakers = True
+            self.events = self.speakers = self.productions = True
         elif record:
             self.programs_access = record.programs_access
             self.program_codes = {p.code for p in record.programs.all()}
             self.events, self.speakers = record.events, record.speakers
+            self.productions = record.productions
         else:
             self.programs_access, self.program_codes = ProgramAccess.NONE, set()
-            self.events = self.speakers = False
+            self.events = self.speakers = self.productions = False
         self.headed_department_ids = (
             set(user.headed_departments.values_list("pk", flat=True)) if user and user.is_authenticated else set()
         )
@@ -115,6 +118,7 @@ class Rights:
             else sorted(self.program_codes) if self.programs_access == ProgramAccess.SOME else [],
             "events": self.events,
             "speakers": self.speakers,
+            "productions": self.productions,
             "head_of": sorted(self.headed_department_ids),
             "planner": self.is_planner,
         }

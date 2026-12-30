@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from django.utils import timezone
 
-from .models import TRASH_DAYS, Activity, Broadcast, Event, MonthlyTheme, Program, Speaker, Task
+from .models import TRASH_DAYS, Activity, Broadcast, Event, MonthlyTheme, Production, Program, Speaker, Task
 
 MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
 MONTHS_LONG = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
@@ -44,11 +44,14 @@ def label(obj):
         return f"Thème de {_program_name(obj.program)} · {MONTHS_LONG[obj.month - 1]} {obj.year}"
     if isinstance(obj, Speaker):
         return f"Orateur {obj.name}"
+    if isinstance(obj, Production):
+        return f"{obj.get_format_display()} « {obj.title} » · {_day(obj.release_date)}"
     return str(obj)
 
 
 def kind_of(obj):
-    return {Broadcast: "broadcast", Event: "event", MonthlyTheme: "theme", Speaker: "speaker"}[type(obj)]
+    return {Broadcast: "broadcast", Event: "event", MonthlyTheme: "theme", Speaker: "speaker",
+            Production: "production"}[type(obj)]
 
 
 def snapshot(obj):
@@ -70,6 +73,8 @@ def snapshot(obj):
         }
     if isinstance(obj, MonthlyTheme):
         return {"Thème": obj.title, "Description": _short(obj.description)}
+    if isinstance(obj, Production):
+        return production_snapshot(obj)
     if isinstance(obj, Speaker):
         return {"Nom": obj.name, "Spécialité": obj.specialty, "E-mail": obj.email}
     if isinstance(obj, Event):
@@ -112,6 +117,41 @@ def snapshot(obj):
             "Notes": _short(obj.notes),
         }
     return {}
+
+
+PLATFORM_NAMES = {"instagram": "Instagram", "tiktok": "TikTok", "youtube": "YouTube",
+                  "youtubePost": "YouTube Post", "whatsapp": "chaîne WhatsApp"}
+
+
+def production_snapshot(obj):
+    sessions = obj.sessions if isinstance(obj.sessions, list) else []
+    return {
+        "Titre": obj.title,
+        "Émission": _program_name(obj.program) if obj.program else "Autres contenus",
+        "Format": obj.get_format_display(),
+        "Orateur": obj.speaker,
+        "Statut": obj.get_status_display(),
+        "Publication": _day(obj.release_date),
+        "Tournage": _day(obj.filming_date),
+        "Montage": _day(obj.editing_date),
+        "Heure": f"{obj.time:%H:%M}" if obj.time else "",
+        "Plateformes": ", ".join(PLATFORM_NAMES.get(c, c) for c in obj.channels or []),
+        "Invités": ", ".join(obj.guests or []),
+        "Modérateurs": obj.moderators,
+        "Séances": " · ".join(
+            f"{s.get('date', '')} {s.get('time') or ''} {s.get('title', '')}".replace("  ", " ").strip()
+            for s in sessions if isinstance(s, dict)
+        ),
+        "Description": _short(obj.synopsis),
+        "Notes": _short(obj.notes),
+        "Lien vidéo": obj.video_url,
+        "Lien du dossier": obj.folder_url,
+        "Répétition": "oui" if obj.series_id else "",
+        "Tâches": " · ".join(
+            f"{t.title} ({'fait' if t.done else 'à faire'}" + (f", {user_name(t.assignee)}" if t.assignee_id else "")
+            + ")" for t in obj.tasks.all()
+        ),
+    }
 
 
 def diff(before, after):
@@ -173,7 +213,7 @@ def trash(obj, user):
 def purge():
     """Vide la corbeille de ce qui y est depuis plus de 30 jours, et l'historique de plus d'un an."""
     limit = timezone.now() - timedelta(days=TRASH_DAYS)
-    for model in (Broadcast, Event, MonthlyTheme, Task):
+    for model in (Broadcast, Event, MonthlyTheme, Task, Production):
         model.all_objects.filter(deleted_at__lt=limit).delete()
     # Un orateur reste archivé (ses anciennes diffusions gardent son nom) : il sort seulement de la corbeille.
     if Speaker.objects.filter(deleted_at__lt=limit).update(deleted_at=None, deleted_by=None):

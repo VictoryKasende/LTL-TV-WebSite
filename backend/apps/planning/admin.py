@@ -27,6 +27,8 @@ from .models import (
     EventTask,
     MemberRights,
     MonthlyTheme,
+    Production,
+    ProductionTask,
     Program,
     ProgramAccess,
     Speaker,
@@ -181,6 +183,44 @@ class BroadcastAdmin(ModelAdmin):
         return p.name if p else obj.program
 
 
+class ProductionTaskInline(TabularInline):
+    model = ProductionTask
+    extra = 0
+    fields = ["title", "assignee", "due_date", "done", "order"]
+
+
+@admin.register(Production)
+class ProductionAdmin(ModelAdmin):
+    list_display = ["release_date", "title", "format", "program_name", "status", "updated_by", "updated_at"]
+    list_filter = ["format", "status", "program"]
+    search_fields = ["title", "speaker", "synopsis", "notes"]
+    date_hierarchy = "release_date"
+    readonly_fields = ["series_id", "version", "created_by", "updated_by", "created_at", "updated_at"]
+    inlines = [ProductionTaskInline]
+    fieldsets = (
+        (None, {"fields": ("title", "program", "format", "speaker", "status")}),
+        ("Calendrier", {"fields": ("release_date", "filming_date", "editing_date", "time")}),
+        ("Publication", {"fields": ("channels", "synopsis", "notes", "video_url", "folder_url")}),
+        ("Direct et invités", {"fields": ("guests", "moderators", "sessions")}),
+        ("Suivi", {"fields": ("series_id", "version", "created_by", "updated_by", "created_at", "updated_at")}),
+    )
+
+    @admin.display(description="Émission", ordering="program")
+    def program_name(self, obj):
+        if not obj.program:
+            return "Autres contenus"
+        p = Program.objects.filter(code=obj.program).first()
+        return p.name if p else obj.program
+
+    def save_model(self, request, obj, form, change):
+        obj.updated_by = request.user
+        if not change:
+            obj.created_by = request.user
+        else:
+            obj.version += 1  # l'app saura que la fiche a changé
+        super().save_model(request, obj, form, change)
+
+
 class GuestInline(TabularInline):
     model = EventGuest
     extra = 0
@@ -322,6 +362,11 @@ class TeamMemberForm(SimpleUserChangeForm):
     speakers_right = forms.BooleanField(
         label="Ajouter et modifier les orateurs", required=False, widget=UnfoldBooleanSwitchWidget,
     )
+    productions_right = forms.BooleanField(
+        label="Gérer les productions", required=False, widget=UnfoldBooleanSwitchWidget,
+        help_text="Équipe production : créer et modifier les productions et leurs tâches. Tout le monde les "
+                  "consulte ; seul un administrateur les supprime. Indépendant du choix ci-dessus.",
+    )
     member_of = forms.ModelMultipleChoiceField(
         label="Membre des départements", queryset=Department.objects.all(), required=False,
         widget=UnfoldAdminCheckboxSelectMultipleWidget,
@@ -350,6 +395,8 @@ class TeamMemberForm(SimpleUserChangeForm):
         self.fields["programs"].initial = list(rights.programs.all()) if rights else []
         self.fields["events_right"].initial = bool(rights and rights.events)
         self.fields["speakers_right"].initial = bool(rights and rights.speakers)
+        if "productions_right" in self.fields:
+            self.fields["productions_right"].initial = bool(rights and rights.productions)
         self.fields["member_of"].initial = list(user.departments.all())
         self.fields["head_of"].initial = list(user.headed_departments.all())
 
@@ -381,7 +428,8 @@ class TeamMemberAdmin(AccountActiveToggleMixin, UserAdmin, ModelAdmin):
     fieldsets = (
         ("Identité", {"fields": ("email", "first_name", "last_name", "username", "password_link")}),
         ("Droits dans l'app", {
-            "fields": ("profile", "programs_access", "programs", "events_right", "speakers_right"),
+            "fields": ("profile", "programs_access", "programs", "events_right", "speakers_right",
+                       "productions_right"),
         }),
         ("Équipe", {"fields": ("member_of", "head_of")}),
         ("Compte", {"fields": ("is_active", "last_login", "date_joined")}),
@@ -427,6 +475,7 @@ class TeamMemberAdmin(AccountActiveToggleMixin, UserAdmin, ModelAdmin):
         if profile is None or profile == PROFILE_ADMIN:
             return
         rights, _ = MemberRights.objects.get_or_create(user=obj)
+        rights.productions = form.cleaned_data.get("productions_right", False)
         if profile in PRESETS:
             rights.programs_access, rights.events, rights.speakers = PRESETS[profile]
             rights.save()
@@ -483,6 +532,8 @@ class TeamMemberAdmin(AccountActiveToggleMixin, UserAdmin, ModelAdmin):
             if rights.speakers:
                 parts.append("orateurs")
             text = "Sur mesure : " + (" · ".join(parts) or "rien")
+        if MemberRights.objects.filter(user=obj, productions=True).exists():
+            text += " · productions"
         heads = list(obj.headed_departments.values_list("name", flat=True))
         if heads:
             text += f" · responsable {', '.join(heads)}"

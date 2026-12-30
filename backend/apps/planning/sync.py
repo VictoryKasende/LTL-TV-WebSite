@@ -13,7 +13,7 @@ from django.db.models.signals import m2m_changed, post_delete, post_save
 
 from . import models as m
 
-COLLECTIONS = ("speakers", "broadcasts", "events", "programs", "themes", "team", "notifications", "tasks")
+COLLECTIONS = ("speakers", "broadcasts", "events", "programs", "themes", "team", "notifications", "tasks", "productions")
 
 # Ce qui change → les listes à retélécharger. Les droits et départements changent
 # aussi les réunions visibles : ils touchent « events ».
@@ -31,6 +31,8 @@ WATCHED = {
     m.MemberRights: ("team", "events"),
     m.Notification: ("notifications",),
     m.Task: ("tasks",),
+    m.Production: ("productions",),
+    m.ProductionTask: ("productions",),
 }
 
 
@@ -65,7 +67,7 @@ def connect():
             m2m_changed.connect(h, sender=field.remote_field.through, weak=False,
                                 dispatch_uid=f"sync-m2m-{model.__name__}-{field.name}")
     # Les membres (noms, e-mails, comptes désactivés) : l'équipe et ce qui affiche des noms.
-    h = _handler(("team", "events", "broadcasts"))
+    h = _handler(("team", "events", "broadcasts", "productions"))
     User = get_user_model()
     post_save.connect(h, sender=User, weak=False, dispatch_uid="sync-save-user")
     post_delete.connect(h, sender=User, weak=False, dispatch_uid="sync-del-user")

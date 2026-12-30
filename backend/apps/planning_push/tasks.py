@@ -40,6 +40,7 @@ def notification_payload(n):
         "event_id": str(n.event_id) if n.event_id else None,
         "broadcast_id": str(n.broadcast_id) if n.broadcast_id else None,
         "task_id": str(n.task_id) if n.task_id else None,
+        "production_id": str(n.production_id) if n.production_id else None,
     }
 
 

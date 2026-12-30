@@ -411,6 +411,94 @@ class Task(Trashable):
         return self.title
 
 
+# --- Productions (équipe production) ---
+
+
+class ProductionFormat(models.TextChoices):
+    POST = "post", "Post"
+    PODCAST = "podcast", "Podcast"
+    SHORT = "short", "Short / Reel"
+    TEACHING = "teaching", "Enseignement"
+    LIVE = "live", "Direct"
+    EVENT = "event", "Événement"
+    OTHER = "other", "Autre"
+
+
+class Production(Trashable):
+    """Un contenu à préparer puis publier : tournage, montage, plateformes, tâches.
+
+    Une fiche interne : l'enregistrer ne publie rien sur les réseaux, n'envoie aucun fichier
+    et aucun e-mail. Le détail propre au format (invités, heure, modérateurs, séances du direct)
+    est gardé en JSON, validé par le serializer.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    title = models.CharField("titre", max_length=120)
+    # Code de l'émission (Program.code), vide = « Autres contenus ». En texte comme pour les diffusions.
+    program = models.CharField("émission", max_length=40, blank=True, default="")
+    format = models.CharField("format", max_length=12, choices=ProductionFormat.choices)
+    speaker = models.CharField("orateur", max_length=120, blank=True, default="")
+    status = models.CharField("statut", max_length=16, choices=Status.choices, default=Status.IDEA)
+    release_date = models.DateField("date de publication", db_index=True)
+    filming_date = models.DateField("tournage prévu", null=True, blank=True)
+    editing_date = models.DateField("montage prévu", null=True, blank=True)
+    channels = models.JSONField("plateformes", default=list, blank=True)
+    synopsis = models.TextField("description", max_length=2000, blank=True, default="")
+    notes = models.TextField("notes de production", max_length=4000, blank=True, default="")
+    video_url = models.URLField("lien vidéo", max_length=2048, blank=True, default="")
+    folder_url = models.URLField("lien du dossier", max_length=2048, blank=True, default="")
+    guests = models.JSONField("invités", default=list, blank=True)
+    time = models.TimeField("heure", null=True, blank=True)
+    moderators = models.CharField("modérateurs", max_length=300, blank=True, default="")
+    sessions = models.JSONField("séances", default=list, blank=True)
+    # Production répétée (direct ou événement) : toutes les dates partagent cet identifiant.
+    series_id = models.UUIDField("série", null=True, blank=True, db_index=True, editable=False)
+    # Augmente à chaque enregistrement : deux personnes qui modifient la même version → la seconde reçoit 409.
+    version = models.PositiveIntegerField(default=1, editable=False)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, verbose_name="créée par", null=True, blank=True,
+                                   editable=False, on_delete=models.SET_NULL, related_name="+")
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, verbose_name="modifiée par", null=True, blank=True,
+                                   editable=False, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta(Trashable.Meta):
+        ordering = ["release_date", "title", "id"]
+        verbose_name = "production"
+        verbose_name_plural = "productions"
+
+    def __str__(self):
+        return f"{self.title} · {self.release_date:%d/%m/%Y}"
+
+
+class ProductionTask(models.Model):
+    """Une tâche d'une production (tourner, monter, préparer la miniature…)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    production = models.ForeignKey(Production, on_delete=models.CASCADE, related_name="tasks")
+    title = models.CharField("tâche", max_length=200)
+    assignee = models.ForeignKey(settings.AUTH_USER_MODEL, verbose_name="responsable", null=True, blank=True,
+                                 on_delete=models.SET_NULL, related_name="production_tasks")
+    # Qui l'a confiée et quand (remplis par le serveur quand la personne responsable change).
+    assigned_by = models.ForeignKey(settings.AUTH_USER_MODEL, verbose_name="confiée par", null=True, blank=True,
+                                    editable=False, on_delete=models.SET_NULL, related_name="+")
+    assigned_at = models.DateTimeField("confiée le", null=True, blank=True, editable=False)
+    due_date = models.DateField("à faire avant", null=True, blank=True)
+    done = models.BooleanField("fait", default=False)
+    order = models.PositiveSmallIntegerField(default=0)
+    done_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                related_name="+")
+    done_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["order", "due_date"]
+        verbose_name = "tâche de production"
+        verbose_name_plural = "tâches de production"
+
+    def __str__(self):
+        return self.title
+
+
 class TaskTemplate(models.Model):
     """Modèle de préparation : les tâches créées d'un clic pour un type d'événement."""
 
@@ -484,6 +572,7 @@ class Notification(models.Model):
     event = models.ForeignKey(Event, null=True, blank=True, on_delete=models.CASCADE, related_name="+")
     broadcast = models.ForeignKey(Broadcast, null=True, blank=True, on_delete=models.CASCADE, related_name="+")
     task = models.ForeignKey(Task, null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+    production = models.ForeignKey(Production, null=True, blank=True, on_delete=models.CASCADE, related_name="+")
     read = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -510,6 +599,7 @@ class MemberRights(models.Model):
     programs = models.ManyToManyField(Program, verbose_name="émissions choisies", blank=True, related_name="+")
     events = models.BooleanField("tous les événements", default=False)
     speakers = models.BooleanField("orateurs", default=False)
+    productions = models.BooleanField("productions", default=False)
 
     class Meta:
         verbose_name = "droits"
@@ -537,6 +627,7 @@ class Activity(models.Model):
         EVENT = "event", "Événement"
         SPEAKER = "speaker", "Orateur"
         THEME = "theme", "Thème du mois"
+        PRODUCTION = "production", "Production"
 
     created_at = models.DateTimeField("date", auto_now_add=True, db_index=True)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, verbose_name="par", null=True, blank=True,

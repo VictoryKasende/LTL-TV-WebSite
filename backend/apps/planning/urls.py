@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import productions, views
 
 urlpatterns = [
     path("auth/login", views.login),
@@ -19,6 +19,8 @@ urlpatterns = [
     path("events/<uuid:pk>", views.event_detail),
     path("themes", views.themes),
     path("themes/<uuid:pk>", views.theme_detail),
+    path("productions", productions.productions),
+    path("productions/<uuid:pk>", productions.production_detail),
     path("tasks", views.tasks),
     path("tasks/<uuid:pk>", views.task_detail),
     path("team", views.team),

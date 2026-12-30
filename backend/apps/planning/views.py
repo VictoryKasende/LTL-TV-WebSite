@@ -34,6 +34,7 @@ from .models import (
     EventStatus,
     MonthlyTheme,
     Notification,
+    Production,
     Program,
     Speaker,
     Task,
@@ -657,6 +658,7 @@ def notifications(request):
         {"id": n.pk, "text": n.text, "event_id": str(n.event_id) if n.event_id else None,
          "broadcast_id": str(n.broadcast_id) if n.broadcast_id else None,
          "task_id": str(n.task_id) if n.task_id else None,
+         "production_id": str(n.production_id) if n.production_id else None,
          "read": n.read, "created_at": n.created_at.isoformat()}
         for n in qs
     ]})
@@ -761,7 +763,8 @@ def activity(request):
     return Response({"data": [history.as_dict(a) for a in list(qs[:limit])]})
 
 
-_TRASH_MODELS = {"broadcast": Broadcast, "event": Event, "theme": MonthlyTheme, "speaker": Speaker}
+_TRASH_MODELS = {"broadcast": Broadcast, "event": Event, "theme": MonthlyTheme, "speaker": Speaker,
+                 "production": Production}
 
 
 def _can_manage(rights, obj):
@@ -771,6 +774,8 @@ def _can_manage(rights, obj):
         return rights.can_edit_event(obj)
     if isinstance(obj, Speaker):
         return rights.speakers
+    if isinstance(obj, Production):
+        return rights.is_admin  # seul un administrateur supprime, donc restaure
     return False
 
 
