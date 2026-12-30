@@ -31,7 +31,7 @@ from . import history, sync
 from .api import api_view
 from .exceptions import ApiError
 from .history import log, snapshot, trash
-from .models import Activity, Notification, Production, ProductionFormat, ProductionTask, Program, Status
+from .models import Activity, Notification, Production, ProductionFormat, ProductionStatus, ProductionTask, Program
 from .rights import Rights
 
 # --- Règles du formulaire ---
@@ -45,6 +45,11 @@ REPEAT_MIN, REPEAT_MAX = 2, 52
 ONEDRIVE_HOSTS = ("1drv.ms", "onedrive.live.com")
 FIRST_DAY = date(1900, 1, 1)
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+def status_code(value):
+    """« planned » (clé du document de la démo) vaut « idea ». Le reste passe tel quel."""
+    return ProductionStatus.IDEA.value if value == "planned" else value
 
 
 def allowed_channels(fmt):
@@ -181,7 +186,7 @@ class ProductionSerializer(serializers.ModelSerializer):
     program = serializers.CharField(max_length=40, required=False, allow_blank=True, allow_null=True)
     format = serializers.ChoiceField(choices=ProductionFormat.choices)
     speaker = serializers.CharField(max_length=120, required=False, allow_blank=True, allow_null=True)
-    status = serializers.ChoiceField(choices=Status.choices, required=False)
+    status = serializers.ChoiceField(choices=ProductionStatus.choices, required=False)
     filming_date = serializers.DateField(required=False, allow_null=True)
     editing_date = serializers.DateField(required=False, allow_null=True)
     channels = serializers.JSONField(required=False)
@@ -216,6 +221,8 @@ class ProductionSerializer(serializers.ModelSerializer):
         for key in ("filming_date", "editing_date", "time"):
             if data.get(key) == "":
                 data[key] = None
+        if "status" in data:
+            data["status"] = status_code(data["status"])
         return super().to_internal_value(data)
 
     def get_created_by(self, obj):
@@ -257,7 +264,7 @@ class ProductionSerializer(serializers.ModelSerializer):
             if key in attrs:
                 attrs[key] = (attrs[key] or "").strip()
         # PUT remplace toute la fiche : ce qui n'est pas envoyé est vidé.
-        for key, empty in (("program", ""), ("speaker", ""), ("status", Status.IDEA), ("filming_date", None),
+        for key, empty in (("program", ""), ("speaker", ""), ("status", ProductionStatus.IDEA), ("filming_date", None),
                            ("editing_date", None), ("channels", []), ("synopsis", ""), ("notes", ""),
                            ("video_url", ""), ("folder_url", ""), ("guests", []), ("time", None),
                            ("moderators", ""), ("sessions", [])):
@@ -430,6 +437,12 @@ def productions(request):
     if "program" in request.query_params:
         program = request.query_params["program"]
         qs = qs.filter(program="" if program == "other" else program)
+    status_filter = request.query_params.get("status")
+    if status_filter:
+        status_filter = status_code(status_filter)
+        if status_filter not in ProductionStatus.values:
+            raise ApiError("Statut inconnu.", code="invalid_status")
+        qs = qs.filter(status=status_filter)
     # « ?type= » et non « ?format= », que DRF réserve au format de la réponse.
     fmt = request.query_params.get("type")
     if fmt:
@@ -510,8 +523,8 @@ def _patch_status(request, production):
     if production is None:
         raise _not_found()
     _check_version(request, production)
-    new = request.data.get("status")
-    if new not in Status.values:
+    new = status_code(request.data.get("status"))
+    if new not in ProductionStatus.values:
         raise ApiError("Statut inconnu.", code="invalid_status")
     if new != production.status:
         before = snapshot(production)

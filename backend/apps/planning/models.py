@@ -424,6 +424,24 @@ class ProductionFormat(models.TextChoices):
     OTHER = "other", "Autre"
 
 
+class ProductionStatus(models.TextChoices):
+    """Les étapes d'une production, dans l'ordre du menu (aucune n'est obligatoire).
+
+    Les quatre premières clés sont celles des diffusions. « Idée » vaut « idea »
+    (« planned » est aussi accepté à l'entrée, comme dans le document de la démo).
+    """
+
+    IDEA = "idea", "Idée"
+    CONFIRMED = "confirmed", "Confirmé"
+    RECORDED = "recorded", "Enregistré"
+    FILMING = "filming", "Tournage"
+    EDITING = "editing", "En montage"
+    REVIEW = "review", "À valider"
+    APPROVED = "approved", "Validé"
+    SCHEDULED = "scheduled", "Programmé"
+    PUBLISHED = "published", "Publié"
+
+
 class Production(Trashable):
     """Un contenu à préparer puis publier : tournage, montage, plateformes, tâches.
 
@@ -438,7 +456,8 @@ class Production(Trashable):
     program = models.CharField("émission", max_length=40, blank=True, default="")
     format = models.CharField("format", max_length=12, choices=ProductionFormat.choices)
     speaker = models.CharField("orateur", max_length=120, blank=True, default="")
-    status = models.CharField("statut", max_length=16, choices=Status.choices, default=Status.IDEA)
+    status = models.CharField("statut", max_length=16, choices=ProductionStatus.choices,
+                              default=ProductionStatus.IDEA)
     release_date = models.DateField("date de publication", db_index=True)
     filming_date = models.DateField("tournage prévu", null=True, blank=True)
     editing_date = models.DateField("montage prévu", null=True, blank=True)

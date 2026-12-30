@@ -276,3 +276,29 @@ class ProductionTests(_SignedIn):
         fields = {c["field"] for c in update.changes}
         self.assertEqual(fields, {"Statut", "Plateformes"})
         self.assertIn("Short / Reel « Rafraîchissement du lundi »", update.label)
+
+    # --- Les neuf statuts (version 13 du document) ---
+
+    def test_nine_statuses_and_planned_alias(self):
+        for code in ("idea", "confirmed", "recorded", "filming", "editing", "review", "approved", "scheduled",
+                     "published"):
+            r = self._put(status=code)
+            self.assertEqual(r.json()["status"], code, r.content)
+        self.assertEqual(self._put(status="planned").json()["status"], "idea")
+        self.assertEqual(self._put(status="tourné").status_code, 400)
+        version = Production.objects.get().version
+        r = self.client.patch(f"/v1/productions/{self.pid}", {"status": "review", "version": version}, format="json")
+        self.assertEqual(r.json()["status"], "review")
+        r = self.client.patch(f"/v1/productions/{self.pid}", {"status": "planned"}, format="json")
+        self.assertEqual(r.json()["status"], "idea")
+        update = Activity.objects.filter(kind="production", action="updated").first()
+        self.assertTrue(any(c["field"] == "Statut" for c in update.changes))
+
+    def test_status_filter(self):
+        self._put(pid=str(uuid.uuid4()), title="A", status="review")
+        self._put(pid=str(uuid.uuid4()), title="B", status="idea")
+        r = self.client.get("/v1/productions?status=review").json()["data"]
+        self.assertEqual([p["title"] for p in r], ["A"])
+        r = self.client.get("/v1/productions?status=planned").json()["data"]
+        self.assertEqual([p["title"] for p in r], ["B"])
+        self.assertEqual(self.client.get("/v1/productions?status=x").status_code, 400)
