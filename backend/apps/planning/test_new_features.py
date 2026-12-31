@@ -57,6 +57,13 @@ class BroadcastTaskTests(_SignedIn):
         self.assertTrue(task.done)
         self.assertEqual(task.done_by, self.bob)
 
+    def test_assignee_sends_tasks_that_are_not_a_list(self):
+        self.client.put(f"/v1/broadcasts/{self.bid}", self.body, format="json")
+        for bad in (5, "x", ["x"], {"id": self.tid, "done": True}):
+            r = self.bob_client.put(f"/v1/broadcasts/{self.bid}", {**self.body, "tasks": bad}, format="json")
+            self.assertEqual(r.status_code, 400, (bad, r.content))
+        self.assertFalse(BroadcastTask.objects.get().done)
+
     def test_member_without_task_cannot_edit(self):
         self.client.put(f"/v1/broadcasts/{self.bid}", {**self.body, "tasks": []}, format="json")
         r = self.bob_client.put(f"/v1/broadcasts/{self.bid}", self.body, format="json")
@@ -90,6 +97,13 @@ class BroadcastMoveTests(_SignedIn):
         self.assertEqual(r.status_code, 200, r.content)
         self.assertIsNone(r.json()["swapped"])
         self.assertEqual(str(Broadcast.objects.get(pk=a).air_date), "2027-01-04")
+
+    def test_move_to_impossible_date_is_refused(self):
+        a = self._put("2026-12-07", "Semaine 1")
+        for bad in ("2027-02-30", "demain"):
+            r = self.client.post(f"/v1/broadcasts/{a}/move", {"air_date": bad}, format="json")
+            self.assertEqual(r.status_code, 400, (bad, r.content))
+        self.assertEqual(self.client.get("/v1/broadcasts?from=2027-02-30").status_code, 400)
 
     def test_move_needs_program_right(self):
         a = self._put("2026-12-07", "Semaine 1")

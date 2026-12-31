@@ -29,7 +29,7 @@ from rest_framework.response import Response
 
 from . import history, sync
 from .api import api_view
-from .exceptions import ApiError
+from .exceptions import ApiError, task_items
 from .history import log, snapshot, trash
 from .models import Activity, Notification, Production, ProductionFormat, ProductionStatus, ProductionTask, Program
 from .rights import Rights
@@ -414,7 +414,10 @@ def _date_param(request, name):
     raw = request.query_params.get(name)
     if not raw:
         return None
-    value = parse_date(raw)
+    try:
+        value = parse_date(raw)
+    except ValueError:  # bon format mais date impossible (2027-02-30)
+        value = None
     if value is None:
         raise ApiError(f"Date invalide pour « {name} » (format attendu : AAAA-MM-JJ).", code="invalid_date")
     return value
@@ -540,9 +543,9 @@ def _update_own_tasks(request, production):
     mine = {str(t.pk): t for t in production.tasks.filter(assignee=request.user)}
     before = snapshot(production)
     changed = False
-    for item in request.data.get("tasks") or []:
-        task = mine.get(str(item.get("id"))) if isinstance(item, dict) else None
-        done = item.get("done") if isinstance(item, dict) else None
+    for item in task_items(request):
+        task = mine.get(str(item.get("id")))
+        done = item.get("done")
         if task is None or not isinstance(done, bool) or done == task.done:
             continue
         task.done = done

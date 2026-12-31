@@ -242,6 +242,16 @@ class ProductionTests(_SignedIn):
         # Sa coche change la version : une fiche ouverte avant devra être rechargée.
         self.assertEqual(self._put(version=2, title="X").status_code, 409)
 
+    def test_member_sends_tasks_that_are_not_a_list(self):
+        tasks = self._put(tasks=[{"title": "Monter", "assignee_id": self.bob.pk}]).json()["tasks"]
+        for bad in (5, True, "x", ["x"], [5], {"id": tasks[0]["id"], "done": True}):
+            r = self._put(self.bob_client, tasks=bad)
+            self.assertEqual(r.status_code, 400, (bad, r.content))
+            self.assertEqual(r.json()["error"]["code"], "invalid")
+        self.assertFalse(ProductionTask.objects.get().done)
+        # Sans « tasks » : rien ne change, pas d'erreur.
+        self.assertEqual(self.bob_client.put(f"/v1/productions/{self.pid}", {}, format="json").status_code, 200)
+
     def test_tasks_kept_when_not_sent(self):
         self._put(tasks=[{"title": "Tourner"}])
         self._put(title="Nouveau titre")
@@ -262,6 +272,11 @@ class ProductionTests(_SignedIn):
         r = self.client.get("/v1/productions?program=other").json()["data"]
         self.assertEqual([p["title"] for p in r], ["A", "B"])
         self.assertEqual(self.client.get("/v1/productions?from=hier").status_code, 400)
+        # Bon format mais date impossible : 400, pas 500.
+        r = self.client.get("/v1/productions?from=2027-02-30")
+        self.assertEqual(r.status_code, 400, r.content)
+        self.assertEqual(r.json()["error"]["code"], "invalid_date")
+        self.assertEqual(self.client.get("/v1/productions?to=2027-13-01").status_code, 400)
 
     def test_sync_counter_moves(self):
         before = self.client.get("/v1/sync").json()["versions"]["productions"]

@@ -21,7 +21,7 @@ import hmac
 import os
 
 from . import sync, emails, history, ics, reminders
-from .exceptions import ApiError
+from .exceptions import ApiError, task_items
 from .history import log, snapshot, trash
 from .models import (
     Activity,
@@ -204,7 +204,10 @@ def _date_param(request, name):
     raw = request.query_params.get(name)
     if not raw:
         return None
-    value = parse_date(raw)
+    try:
+        value = parse_date(raw)
+    except ValueError:  # bon format mais date impossible (2027-02-30)
+        value = None
     if value is None:
         raise ApiError(f"Date invalide pour « {name} » (format attendu : AAAA-MM-JJ).", code="invalid_date")
     return value
@@ -287,7 +290,7 @@ def _update_own_broadcast_tasks(request, broadcast):
     """Une personne sans droit sur l'émission coche ou décoche les tâches qui lui sont confiées."""
     mine = {str(t.pk): t for t in broadcast.tasks.filter(assignee=request.user)}
     before = snapshot(broadcast)
-    for item in request.data.get("tasks") or []:
+    for item in task_items(request):
         task = mine.get(str(item.get("id")))
         done = item.get("done")
         if task is None or not isinstance(done, bool) or done == task.done:
@@ -315,7 +318,10 @@ def broadcast_move(request, pk):
                        status_code=status.HTTP_404_NOT_FOUND)
     if not rights.can_edit_program(broadcast.program):
         raise _program_forbidden(broadcast.program)
-    target = parse_date(str(request.data.get("air_date", "")))
+    try:
+        target = parse_date(str(request.data.get("air_date", "")))
+    except ValueError:  # bon format mais date impossible
+        target = None
     if target is None:
         raise ApiError("Date invalide (format attendu : AAAA-MM-JJ).", code="invalid_date")
     source = broadcast.air_date
@@ -444,7 +450,7 @@ def _update_own_tasks(request, event):
     if not mine:
         raise forbidden("Vous n'avez pas le droit de modifier cet événement.")
     before = snapshot(event)
-    for item in request.data.get("tasks") or []:
+    for item in task_items(request):
         task = mine.get(str(item.get("id")))
         new_status = item.get("status")
         if task is None or new_status not in TaskStatus.values or new_status == task.status:

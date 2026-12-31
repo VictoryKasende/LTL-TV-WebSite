@@ -528,6 +528,10 @@ class RightsTests(TestCase):
         self.assertEqual(r.json()["tasks"][0]["done_by"], "Mia")
         # Sans tâche à lui, Rita (droits sur une émission seulement) ne modifie pas l'événement.
         self.assertEqual(self._as(self.raf_only).put(f"/v1/events/{eid}", mine, format="json").status_code, 403)
+        # Des tâches mal formées : 400, pas 500.
+        for bad in (5, "x", ["x"]):
+            r = self._as(self.member).put(f"/v1/events/{eid}", {**body, "tasks": bad}, format="json")
+            self.assertEqual(r.status_code, 400, (bad, r.content))
 
 
 class TrashHistoryTests(_SignedIn):

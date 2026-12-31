@@ -25,6 +25,19 @@ class ApiError(APIException):
         super().__init__(detail=message, code=code)
 
 
+def task_items(request):
+    """Les tâches envoyées par quelqu'un qui coche les siennes : une liste d'objets, ou rien.
+
+    Sans ce contrôle, « tasks »: 5 ou ["x"] donnaient une erreur 500.
+    """
+    items = request.data.get("tasks") if isinstance(request.data, dict) else None
+    if items is None:
+        return []
+    if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+        raise ApiError("« tasks » doit être une liste d'objets.", code="invalid")
+    return items
+
+
 def _first_message(detail):
     if isinstance(detail, dict):
         for field, value in detail.items():
